@@ -6,7 +6,7 @@ title: dotsync · Dotfiles for macOS and Linux
 <div class="hero">
 <p class="eyebrow">Command-line tool for macOS &amp; Linux</p>
 <h1>Sync your dotfiles.</h1>
-<p class="lead">Deploy independent copies from one checkout. Preview every change, keep local edits safe, and clean up files you no longer need.</p>
+<p class="lead">Copy files from your checkout into your home directory. Preview changes and review conflicts before applying them.</p>
 </div>
 
 <div class="terminal">
@@ -19,7 +19,7 @@ The installer verifies the binary’s SHA-256 checksum and places it in `~/.loca
 
 ## Try a sync
 
-From your dotfiles checkout, create a `dotsync.json` beside the source directories. This example always installs Git settings and adds SSH settings when you select the `mac` tag.
+Create `dotsync.json` in your dotfiles checkout.
 
 ```json
 [
@@ -33,14 +33,12 @@ From your dotfiles checkout, create a `dotsync.json` beside the source directori
 | `shared/git/.config/git/config` | `~/.config/git/config` | Always |
 | `mac/ssh/.ssh/config` | `~/.ssh/config` | With `mac` |
 
-Preview first. Then apply the same selection.
+**Include every tag you want to keep.** Dropping a tag can delete files. Review the preview before running the second command.
 
 ```sh
 dotsync --dry-run --tags mac dotsync.json
 dotsync --tags mac dotsync.json
 ```
-
-**Each sync describes the whole installation.** Dropping a tag can remove previously installed files. By default, dotsync asks before replacing or deleting a locally modified file. Skipping a conflict releases ownership.
 
 [See the complete example](https://github.com/furechan/dotsync#example-dotfiles-checkout) · [Read the CLI reference](cli.md)
 
@@ -52,4 +50,9 @@ For a bootstrap script, pass the desired binary version to the installer.
 curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.1.0
 ```
 
-The installer follows the main branch. To pin the script too, use the [versioned installation instructions](https://github.com/furechan/dotsync#install).
+To pin the installer too, use the script from the same release.
+
+```sh
+curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.1.0/install-release.sh
+sh install-release.sh v0.1.0
+```
