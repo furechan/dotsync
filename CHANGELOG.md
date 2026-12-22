@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Rename the SQLite ownership database to `ledger.db`. Dry runs still read `state.db`, and the next sync migrates it without changing the schema.
+
 ## v0.1.0
 
 First release for macOS arm64 and Linux arm64/amd64.

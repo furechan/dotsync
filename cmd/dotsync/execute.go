@@ -306,7 +306,7 @@ func execute(home *os.File, plan []*node) error {
 	}
 	defer unix.Close(staging)
 	for _, n := range plan {
-		// Bootstrapping the inventory may have created these two parents.
+		// Bootstrapping the ledger may have created these two parents.
 		if n.Action == "CREATE" && strings.HasPrefix(filepath.Join(home.Name(), stateDir), n.Path+"/") {
 			n.Result = "unmanaged"
 			continue

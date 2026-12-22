@@ -1,6 +1,6 @@
 # dotsync
 
-dotsync deploys independent copies of regular files from a checkout to a home directory. It compares the desired tree, the ownership inventory and the actual filesystem.
+dotsync deploys independent copies of regular files from a checkout to a home directory. It compares the desired tree, the ownership ledger and the actual filesystem.
 
 **Early release.** Use `--dry-run` to preview without prompting or writing. Without it, dotsync applies the complete installation and removes obsolete owned files. Use a disposable `--home` for testing. The default is `$HOME`.
 
@@ -101,7 +101,9 @@ The preview should show one `COPY`. Apply it to the same temporary home, then ve
 
 Add `--json` for the complete plan, including conflicts. Successful executions also report the result of each entry. Use `-v` to include unchanged paths in text output. Exit status is 0 on success, 1 on error or 2 for conflicts in a preview or skipped files in a sync.
 
-Each successful operation updates the [SQLite inventory](cmd/dotsync/inventory.sql) under `<home>/.local/state/dotsync/state.db`. A failure stops the run and preserves earlier commits. Preview again before retrying. An interruption between a filesystem change and its database commit may leave a conflict. There is no automatic rollback or undo.
+Each successful operation updates the [SQLite ledger](cmd/dotsync/ledger.sql) under `<home>/.local/state/dotsync/ledger.db`. A failure stops the run and preserves earlier commits. Preview again before retrying. An interruption between a filesystem change and its database commit may leave a conflict. There is no automatic rollback or undo.
+
+**Upgrading from v0.1.0 to the development build.** A dry run reads the old `state.db` in place. The next sync that opens the writer renames it to `ledger.db` without changing the records. If both files exist, dotsync stops. Avoid running v0.1.0 against a migrated home because it only recognizes the old name.
 
 ## Safe copies
 
@@ -112,8 +114,8 @@ dotsync stages each file in `<home>/.local/state/dotsync/tmp/` (mode `0700`). De
 - Keep the source checkout and mapped destinations separate. Overlap can let cleanup delete a source before it is copied.
 - Use an existing home directory. Destinations must stay within it. An empty source directory still requires its mapped destination to exist. Unknown tags and configurations with no active mappings are errors.
 - dotsync checks case sensitivity once at the selected home. It assumes the same lookup rules throughout the tree. If automatic detection is unavailable, the default is case-insensitive on macOS and case-sensitive on Linux. Use `--ignore-case=true` or `--ignore-case=false` to override detection.
-- Missing inventory means no ownership. Dry runs refuse SQLite journal or WAL sidecars. A normal run allows SQLite to recover an interrupted transaction. A home directory lock prevents overlapping dotsync writers.
-- Only empty owned directories can be removed. Pre-existing directories and the inventory infrastructure remain unmanaged. The last directory cleanup decision depends on which child deletions were approved.
+- Missing ledger means no ownership. Dry runs refuse SQLite journal or WAL sidecars. A normal run allows SQLite to recover an interrupted transaction. A home directory lock prevents overlapping dotsync writers.
+- Only empty owned directories can be removed. Pre-existing directories and the ledger infrastructure remain unmanaged. The last directory cleanup decision depends on which child deletions were approved.
 - See the [design](docs/design.md) and [acceptance scenarios](docs/acceptance.md) for the reconciliation matrix and remaining decisions.
 
 ## Builds

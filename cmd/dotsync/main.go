@@ -202,7 +202,7 @@ func buildPlan(home, config, tags string, fold, dry bool) ([]*node, error) {
 		return nil, fmt.Errorf("%s: %w", config, err)
 	}
 	if err = t.load(dry); err != nil {
-		return nil, fmt.Errorf("inventory: %w", err)
+		return nil, fmt.Errorf("ledger: %w", err)
 	}
 	return t.plan()
 }

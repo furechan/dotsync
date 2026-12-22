@@ -1,4 +1,4 @@
--- Ownership inventory, schema version 1.
+-- Ownership ledger, schema version 1.
 PRAGMA user_version = 1;
 CREATE TABLE objects (
     path TEXT PRIMARY KEY NOT NULL,

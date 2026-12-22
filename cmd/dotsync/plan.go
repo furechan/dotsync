@@ -63,7 +63,7 @@ func (t *tree) add(path string, obj object, desired bool) error {
 	state := t.key(filepath.Join(t.home, stateDir))
 	k := t.key(path)
 	if k == state || strings.HasPrefix(k, state+"/") || (obj.Kind == file && strings.HasPrefix(state, k+"/")) {
-		return fmt.Errorf("destination overlaps inventory: %s", path)
+		return fmt.Errorf("destination overlaps ledger: %s", path)
 	}
 	n := t.entry(path)
 	if desired {

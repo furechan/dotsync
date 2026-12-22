@@ -14,7 +14,47 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const stateDir = ".local/state/dotsync"
+const (
+	stateDir   = ".local/state/dotsync"
+	ledgerName = "ledger.db"
+	legacyName = "state.db"
+)
+
+// Select one ledger under the home lock. Never open two independent sets
+// of ownership records or rename a database away from its SQLite sidecars.
+func findLedger(directory string, requireClosed bool) (string, error) {
+	var found string
+	for _, name := range []string{ledgerName, legacyName} {
+		path := filepath.Join(directory, name)
+		info, err := os.Lstat(path)
+		absent := os.IsNotExist(err)
+		if err != nil && !absent {
+			return "", err
+		}
+		if !absent {
+			if !info.Mode().IsRegular() {
+				return "", fmt.Errorf("expected regular ledger: %s", path)
+			}
+			if found != "" {
+				return "", fmt.Errorf("both %s and %s exist; resolve the duplicate ledgers before syncing", found, path)
+			}
+			found = path
+		}
+		for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+			side, err := os.Lstat(path + suffix)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return "", err
+			}
+			if requireClosed || absent || !side.Mode().IsRegular() {
+				return "", fmt.Errorf("cannot confirm closed ledger: %s", path+suffix)
+			}
+		}
+	}
+	return found, nil
+}
 
 // Previews use immutable mode to avoid creating sidecars. A writer may
 // let SQLite recover a rollback journal left by an interrupted operation.
@@ -30,32 +70,12 @@ func (t *tree) load(dry bool) error {
 			return err
 		}
 		if !info.IsDir() {
-			return fmt.Errorf("expected real inventory directory: %s", path)
+			return fmt.Errorf("expected real ledger directory: %s", path)
 		}
 	}
-	path = filepath.Join(path, "state.db")
-	info, err := os.Lstat(path)
-	absent := os.IsNotExist(err)
-	if err != nil && !absent {
+	path, err := findLedger(path, dry)
+	if err != nil || path == "" {
 		return err
-	}
-	if !absent && !info.Mode().IsRegular() {
-		return fmt.Errorf("expected regular database: %s", path)
-	}
-	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
-		side, err := os.Lstat(path + suffix)
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if dry || absent || !side.Mode().IsRegular() {
-			return fmt.Errorf("cannot confirm closed inventory: %s", path+suffix)
-		}
-	}
-	if absent {
-		return nil
 	}
 	uri := url.URL{Scheme: "file", Path: path, RawQuery: "mode=rw"}
 	if dry {
@@ -71,7 +91,7 @@ func (t *tree) load(dry bool) error {
 		return err
 	}
 	if version != 1 {
-		return fmt.Errorf("unsupported inventory version %d", version)
+		return fmt.Errorf("unsupported ledger version %d", version)
 	}
 	rows, err := db.Query("SELECT path,kind,source,digest,mode FROM objects ORDER BY path")
 	if err != nil {
@@ -109,7 +129,7 @@ func (t *tree) load(dry bool) error {
 	return rows.Err()
 }
 
-//go:embed inventory.sql
+//go:embed ledger.sql
 var schema string
 
 // Lock the home before planning. Readers take shared locks and need no lock file.
@@ -129,7 +149,7 @@ func lockHome(home string, dry bool) (*os.File, error) {
 	return f, nil
 }
 
-// Inventory infrastructure is outside the set of managed objects.
+// Ledger infrastructure is outside the set of managed objects.
 func openWriter(home string) (*sql.DB, error) {
 	path := home
 	for _, part := range strings.Split(stateDir, "/") {
@@ -142,10 +162,21 @@ func openWriter(home string) (*sql.DB, error) {
 			return nil, err
 		}
 		if !info.IsDir() {
-			return nil, fmt.Errorf("invalid inventory directory %s", path)
+			return nil, fmt.Errorf("invalid ledger directory %s", path)
 		}
 	}
-	path = filepath.Join(path, "state.db")
+	// Planning has validated and closed the old database. Only a write
+	// run may migrate it, after conflict resolution and SQLite recovery.
+	existing, err := findLedger(path, true)
+	if err != nil {
+		return nil, err
+	}
+	path = filepath.Join(path, ledgerName)
+	if existing != "" && existing != path {
+		if err = os.Rename(existing, path); err != nil {
+			return nil, fmt.Errorf("rename legacy ledger: %w", err)
+		}
+	}
 	fresh := false
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	if err == nil {
@@ -161,7 +192,7 @@ func openWriter(home string) (*sql.DB, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("invalid inventory file %s", path)
+		return nil, fmt.Errorf("invalid ledger file %s", path)
 	}
 	uri := url.URL{Scheme: "file", Path: path, RawQuery: "mode=rw&_pragma=synchronous(FULL)"}
 	db, err := sql.Open("sqlite", uri.String())
@@ -175,7 +206,7 @@ func openWriter(home string) (*sql.DB, error) {
 		var version int
 		err = db.QueryRow("PRAGMA user_version").Scan(&version)
 		if err == nil && version != 1 {
-			err = fmt.Errorf("unsupported inventory version %d", version)
+			err = fmt.Errorf("unsupported ledger version %d", version)
 		}
 	}
 	if err != nil {

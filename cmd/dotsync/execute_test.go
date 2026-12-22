@@ -189,9 +189,9 @@ func TestConversions(t *testing.T) {
 	}
 }
 
-func TestInventoryFailure(t *testing.T) {
+func TestLedgerFailure(t *testing.T) {
 	f := setup(t)
-	inventory(t, f.home, func(db *sql.DB) {
+	ledger(t, f.home, func(db *sql.DB) {
 		_, err := db.Exec("CREATE TRIGGER reject BEFORE INSERT ON objects BEGIN SELECT RAISE(ABORT,'test failure'); END")
 		check(t, err)
 	})
@@ -240,7 +240,7 @@ func TestReservedPaths(t *testing.T) {
 		t.Fatal(got)
 	}
 	f.sync(t, "", 0)
-	put(t, f.src+"/"+stateDir+"/state.db", "bad")
+	put(t, f.src+"/"+stateDir+"/ledger.db", "bad")
 	f.sync(t, "", 1, "--force")
 	if f.owned(t)["base"] != file {
 		t.Fatal("overwrote database")

@@ -115,13 +115,13 @@ func TestDestinationLinks(t *testing.T) {
 	}
 }
 
-func inventory(t *testing.T, home string, fill func(*sql.DB)) {
-	path := filepath.Join(home, stateDir, "state.db")
+func ledger(t *testing.T, home string, fill func(*sql.DB)) {
+	path := filepath.Join(home, stateDir, "ledger.db")
 	check(t, os.MkdirAll(filepath.Dir(path), 0755))
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
 	defer db.Close()
-	schema, err := os.ReadFile("inventory.sql")
+	schema, err := os.ReadFile("ledger.sql")
 	check(t, err)
 	_, err = db.Exec(string(schema))
 	check(t, err)
@@ -133,7 +133,7 @@ func TestCleanup(t *testing.T) {
 	put(t, root+"/config", `[{"src":"base"}]`)
 	put(t, root+"/base/stay", "data")
 	put(t, home+"/old/sub/file", "old")
-	inventory(t, home, func(db *sql.DB) {
+	ledger(t, home, func(db *sql.DB) {
 		for _, path := range []string{"/old", "/old/sub"} {
 			_, err := db.Exec("INSERT INTO objects(path,kind) VALUES(?,'directory')", home+path)
 			check(t, err)
@@ -172,7 +172,7 @@ func TestValidation(t *testing.T) {
 		preview(t, home, config, 1)
 	}
 	put(t, config, `[{"src":"one"}]`)
-	put(t, filepath.Join(home, stateDir, "state.db"), "corrupt")
+	put(t, filepath.Join(home, stateDir, "ledger.db"), "corrupt")
 	preview(t, home, config, 1)
 }
 
@@ -182,7 +182,7 @@ func TestInstalledFile(t *testing.T) {
 	put(t, config, `[{"src":"base"}]`)
 	put(t, root+"/base/item", "hello")
 	put(t, home+"/item", "hello")
-	inventory(t, home, func(db *sql.DB) {
+	ledger(t, home, func(db *sql.DB) {
 		_, err := db.Exec("INSERT INTO objects VALUES(?,'file',?,?,?)", home+"/item", root+"/base/item", fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("hello"))), 0644)
 		check(t, err)
 	})
@@ -251,7 +251,7 @@ func TestUnicodeRename(t *testing.T) {
 				t.Fatal("lost desired file")
 			}
 			if len(f.owned(t)) != 2 {
-				t.Fatal("wrong inventory size")
+				t.Fatal("wrong ledger size")
 			}
 			if s := f.sync(t, "", 0); s != "" {
 				t.Fatal(s)

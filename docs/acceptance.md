@@ -1,6 +1,6 @@
 # Acceptance scenarios
 
-Start with table-driven Go tests for the in-memory merge and file decisions. Then test discovery, manifest loading and destination inspection with a temporary checkout, home and manifest. Verify that dry runs leave the home and manifest unchanged before implementing writes.
+Start with table-driven Go tests for the in-memory merge and file decisions. Then test discovery, ledger loading and destination inspection with a temporary checkout, home and ledger. Verify that dry runs leave the home and ledger unchanged before implementing writes.
 
 ## Reconciliation matrix
 
@@ -48,7 +48,7 @@ Read each row as the desired type and the recorded ownership type. Choose the co
 
 ## Empty mappings
 
-Map an empty source to the home with no inventory. Expect an empty plan and no writes. Map the same source twice to one missing destination below an existing directory. Expect one creation and ownership of only the new directory. Repeat and expect no changes.
+Map an empty source to the home with no ledger. Expect an empty plan and no writes. Map the same source twice to one missing destination below an existing directory. Expect one creation and ownership of only the new directory. Repeat and expect no changes.
 
 ## Source symlinks
 
@@ -72,7 +72,7 @@ Repeat each case with a link to the source file, a link to an unrelated file, a 
 - Interactive mode reports a conflict and asks before replacing the link. Declining leaves the link intact and unowned.
 - `--lazy` leaves the link intact without prompting and releases any previous ownership.
 - Approval or `--force` replaces the link itself with an independent regular file. Verify its contents, mode and ownership record.
-- `--dry-run` reports the conflict without touching the link or inventory.
+- `--dry-run` reports the conflict without touching the link or ledger.
 
 ## Permission changes
 
@@ -100,19 +100,19 @@ Use one mapping containing regular files with these source modes. All modes belo
 | `0666` | `0666` | `0444` |
 | `0444` | `0444` | `0444` |
 
-1. Install with `readonly` omitted, then enable it without changing the source files. Verify the deployed modes and the manifest agree with the table. Check that source and existing directory permissions stay unchanged.
+1. Install with `readonly` omitted, then enable it without changing the source files. Verify the deployed modes and the ledger agree with the table. Check that source and existing directory permissions stay unchanged.
 2. Repeat with `readonly` enabled. Expect no conflicts or writes.
-3. Set `readonly` to `false`. Verify the copies and manifest return to the source modes, including the originally read-only file.
+3. Set `readonly` to `false`. Verify the copies and ledger return to the source modes, including the originally read-only file.
 
 ## Conflict modes
 
 Use a single plan containing a safe creation, an unmanaged identical file, a locally edited file due for replacement and a locally edited file due for deletion.
 
-- **Interactive (default)** — Ask about each conflict. Approve adoption and replacement, decline deletion. Verify the safe creation and approved actions succeed and the declined file stays on disk but disappears from the manifest.
+- **Interactive (default)** — Ask about each conflict. Approve adoption and replacement, decline deletion. Verify the safe creation and approved actions succeed and the declined file stays on disk but disappears from the ledger.
 - **`--lazy`** — Apply the safe creation without prompting. Leave all three conflicting files untouched. Verify only the safe creation has a file record.
 - **`--force`** — Apply the safe creation and all three proposed actions without prompting. Verify adoption leaves the identical file untouched.
 
-Force applies only to targeted file conflicts. Never recursively delete a destination directory. A dry run should leave both the filesystem and manifest unchanged.
+Force applies only to targeted file conflicts. Never recursively delete a destination directory. A dry run should leave both the filesystem and ledger unchanged.
 
 ## Ownership after a skip
 
@@ -132,7 +132,7 @@ Use the [example mappings](design.md#base-installation-and-extras) with one dist
 | `dotsync.json` | Install Git and Zsh only |
 | `--tags mac,sops dotsync.json` | Add iTerm and SOPS, keep the base |
 | `-t mac --tags sops dotsync.json` | Keep the same installation without writes |
-| `--dry-run --tags mac dotsync.json` | Preview deletion of the SOPS file, leave files and manifest unchanged |
+| `--dry-run --tags mac dotsync.json` | Preview deletion of the SOPS file, leave files and ledger unchanged |
 | `--tags mac dotsync.json` | Delete the unchanged SOPS file and forget it |
 | `--tags orb,ec2 dotsync.json` | Remove the unchanged iTerm file and install tmux once |
 | `--tags orb dotsync.json` | Keep tmux through the remaining match, no writes |
@@ -144,19 +144,24 @@ Use the [example mappings](design.md#base-installation-and-extras) with one dist
 - Approve a child deletion that would empty several nested directories. If the resulting cleanup lacks permission, verify no writes occur. Skipping the child instead preserves it and releases obsolete directory ownership.
 - Add an unrelated child after planning an empty directory removal. Verify the failed removal preserves the child and releases the directory.
 
-- Create two missing directories beneath an existing unmanaged parent, then copy two files. Stop after each commit in separate runs. Reopen the inventory and verify exactly the completed operations are recorded. Replan and finish without repeating completed work.
+- Create two missing directories beneath an existing unmanaged parent, then copy two files. Stop after each commit in separate runs. Reopen the ledger and verify exactly the completed operations are recorded. Replan and finish without repeating completed work.
 - Fail the next directory creation. Verify earlier commits survive, the failed directory has no record and unattempted paths retain their previous ownership.
 - Stop after a replacement, deletion, adoption or explicit skip. Verify each change is durable before the next operation starts.
 - Remove the mapping and verify empty owned directories are removed deepest first. Preserve the unmanaged parent. Repeat with an unrelated file inside an obsolete directory and verify the directory survives and becomes unmanaged.
-- Fail the inventory commit after a successful file copy. Verify execution stops and reports the affected path. Simulate a crash at the same boundary and verify the unrecorded file conflicts on retry.
-- Run a dry run without an existing inventory. Verify no database, directories or other files are created.
+- Fail the ledger commit after a successful file copy. Verify execution stops and reports the affected path. Simulate a crash at the same boundary and verify the unrecorded file conflicts on retry.
+- Run a dry run without an existing ledger. Verify no database, directories or other files are created.
+
+## Ledger upgrade
+
+- Start with a v0.1.0 `state.db`. Preview and cancel a run without renaming it. Complete a sync and verify `ledger.db` retains all ownership records.
+- If both names exist or a sidecar has no matching database, stop before deployment even with `--force`.
 
 ## Staging and JSON previews
 
 - Compare plans for `{"src": "shared/git"}` and `{"src": "shared/git", "dest": "."}` in separate runs. Both must map `shared/git/.gitconfig` to `<home>/.gitconfig` with and without `--home`.
-- Set `$HOME` to one temporary directory and pass a second to `--home`. Give each a distinct valid manifest. Verify the plan uses only the second inventory and resolves relative destinations there. Relative sources still come from the configuration directory.
+- Set `$HOME` to one temporary directory and pass a second to `--home`. Give each a distinct valid ledger. Verify the plan uses only the second ledger and resolves relative destinations there. Relative sources still come from the configuration directory.
 - Run `--dry-run --json` with a pending creation, a deletion and a conflict. Parse stdout as one JSON document and verify it reports all three paths, proposed actions and the conflict reason. Expect no prompt and no changes in either home.
-- Apply the plan with `--home` and verify only the selected home and its `.local/state/dotsync/` change. Omit `--home` on a subsequent preview and verify it uses the first inventory again.
+- Apply the plan with `--home` and verify only the selected home and its `.local/state/dotsync/` change. Omit `--home` on a subsequent preview and verify it uses the first ledger again.
 
 ## Filename identity
 
@@ -169,20 +174,20 @@ Use the [example mappings](design.md#base-installation-and-extras) with one dist
 - Make two active mappings produce the same destination. Reject both mapping orders, even with `--force`. Test differently cased names under both filesystem policies.
 - Remove the desired mapping after skipping an identical-file conflict. Verify the unmanaged file survives. Repeat after approved or forced adoption and verify the unchanged file is deleted.
 - Verify that a failed copy never records the desired version as installed.
-- Reject a missing active source, a corrupt manifest, an unsupported version or duplicate keys before scheduling destructive changes.
+- Reject a missing active source, a corrupt ledger, an unsupported version or duplicate keys before scheduling destructive changes.
 - Change a mapping’s `dest` and verify that the old destination is checked for local edits independently of the new copy.
-- Reopen the inventory and rebuild keys from absolute paths. Changing discovery order must preserve the same ownership records.
+- Reopen the ledger and rebuild keys from absolute paths. Changing discovery order must preserve the same ownership records.
 - Rehearse [migration from Stow](design.md#migration-from-stow) in a disposable home. Compare regular-file destinations, account for skipped source symlinks and verify that editing a deployed file leaves the checkout untouched.
 
 ## Distribution checks
 
 - Build all three [target binaries](design.md#cross-compilation-and-distribution) from a clean checkout and verify the OS and architecture embedded in each artifact with `go version -m`.
 - Stage the binaries in a disposable dotfiles checkout. On each matching platform, run `--version` and a JSON dry run through the launcher without Go on the runtime path. Verify argument forwarding and exit status.
-- Test a missing binary and an unsupported platform. Both should fail before touching the home or manifest.
+- Test a missing binary and an unsupported platform. Both should fail before touching the home or ledger.
 
 ## Linux arm64 runtime check
 
-The 27 Go tests passed on Ubuntu 26.04.1 arm64 under OrbStack, using disposable homes on Btrfs. The standalone binary preserved distinct `Tool` and `tool` names, produced independent copies with modes `0555`, `0444` and `0400`, and rejected a second writer while the first was awaiting confirmation.
+The 29 Go tests passed on Ubuntu 26.04.1 arm64 under OrbStack, using disposable homes on Btrfs. The standalone binary preserved distinct `Tool` and `tool` names, produced independent copies with modes `0555`, `0444` and `0400`, and rejected a second writer while the first was awaiting confirmation.
 
 In a separate test, send `SIGKILL` during a 200-file addition to a home with three owned files. Inspect the next run for unrecorded files and temporary names. The exact interruption point varies.
 

@@ -1,6 +1,6 @@
 # dotsync design
 
-dotsync deploys independent copies of regular files from a checkout to one machine. Changes never flow back into the checkout. The proposed Go CLI updates a machine-local ownership inventory after each operation.
+dotsync deploys independent copies of regular files from a checkout to one machine. Changes never flow back into the checkout. The proposed Go CLI updates a machine-local ownership ledger after each operation.
 
 See the [README](../README.md) for a disposable installation example.
 
@@ -13,7 +13,7 @@ dotsync [options] <config>
 | Option | Behavior |
 | --- | --- |
 | `--ignore-case=BOOL` | Override automatic case detection for the selected home. |
-| `--home DIR` | Use DIR for relative destinations and the ownership manifest. Defaults to `$HOME`. |
+| `--home DIR` | Use DIR for relative destinations and the ownership ledger. Defaults to `$HOME`. |
 | `-t, --tags LIST` | Enable comma-separated extras. Repeated flags combine their tags. |
 | `-i, --interactive` | Ask about each conflict (default). |
 | `-l, --lazy` | Skip conflicts and release ownership of skipped files. |
@@ -84,15 +84,15 @@ Ownership belongs to the installation. The absolute source path records where a 
 | `key` | Normalized absolute destination path used for in-memory lookup |
 | `source` | Absolute source path |
 
-Use an ordinary `map[PathKey]*Node`. Compute `key := pathKey(path)` explicitly when ingesting either a desired path or a manifest entry. Normalize separators and dot components lexically. Preserve case on case-sensitive destination filesystems and fold it on case-insensitive ones. Avoid resolving links into their referents. Relative paths are confined to configuration and source traversal.
+Use an ordinary `map[PathKey]*Node`. Compute `key := pathKey(path)` explicitly when ingesting either a desired path or a ledger entry. Normalize separators and dot components lexically. Preserve case on case-sensitive destination filesystems and fold it on case-insensitive ones. Avoid resolving links into their referents. Relative paths are confined to configuration and source traversal.
 
 Query the open home directory once, without writing a probe. On macOS use `_PC_CASE_SENSITIVE` and assume case-insensitive lookup if unavailable. On Linux use the directory’s `FS_CASEFOLD_FL` flag where supported and otherwise assume case-sensitive lookup. Normalize lookup keys to Unicode NFC on macOS and when folding case on Linux. Case-insensitive comparison uses Go lowercasing. Ordinary Linux paths retain their original bytes.
 
 For example, `/Users/frederic/.config/Git/config` retains that spelling in `path`. On a case-insensitive volume its key is `/users/frederic/.config/git/config`. Two desired files with the same key are a configuration error. Report both sources before either can overwrite the other in the dictionary.
 
-## Ownership inventory
+## Ownership ledger
 
-The manifest lists the objects dotsync currently owns. Store it under `<home>/.local/state/dotsync/`. The planner and writer use `state.db` with the [version 1 schema](../cmd/dotsync/inventory.sql). The writer commits each change separately. Inventory infrastructure is unmanaged. An exclusive advisory lock on the selected home covers planning through execution. Dry runs use a shared lock and read closed databases without creating sidecars. A missing inventory starts an empty installation. Reject unreadable or unsupported state and duplicate normalized keys before execution.
+The ledger lists the objects dotsync currently owns. Store it under `<home>/.local/state/dotsync/`. The planner and writer use `ledger.db` with the [version 1 schema](../cmd/dotsync/ledger.sql). The writer commits each change separately. Ledger infrastructure is unmanaged. An exclusive advisory lock on the selected home covers planning through execution. Dry runs use a shared lock and read closed databases without creating sidecars. A missing ledger starts an empty installation. Reject unreadable or unsupported state and duplicate normalized keys before execution.
 
 | Object | Recorded fields | Ownership rule |
 | --- | --- | --- |
@@ -109,23 +109,23 @@ Check that the staging and destination directories share a device before staging
 
 ## Interruption and recovery
 
-Commit each ownership change before starting the next operation. A clean stop between operations leaves the inventory current. On restart, build a new plan from the committed records and actual filesystem. An execution error preserves earlier commits. A conversion has two steps, so removal may already have committed if creation fails. An explicit skip is a completed decision that releases ownership.
+Commit each ownership change before starting the next operation. A clean stop between operations leaves the ledger current. On restart, build a new plan from the committed records and actual filesystem. An execution error preserves earlier commits. A conversion has two steps, so removal may already have committed if creation fails. An explicit skip is a completed decision that releases ownership.
 
 A filesystem change and its database commit can fail independently. If recording a successful change fails, stop and report the affected path. A crash in this interval can leave an unrecorded change. Never infer ownership from matching bytes alone.
 
-The inventory answers what dotsync owns now. Undo would also require a record of prior states and recoverable copies of overwritten or deleted contents. A digest alone cannot restore a file.
+The ledger answers what dotsync owns now. Undo would also require a record of prior states and recoverable copies of overwritten or deleted contents. A digest alone cannot restore a file.
 
 ## File decisions
 
-For an existing owned file, compare the actual digest and mode with the manifest first. A difference in either is a conflict, even if the file already matches the desired state or is due for deletion. Report which attributes changed, including expected and actual modes for a permission change.
+For an existing owned file, compare the actual digest and mode with the ledger first. A difference in either is a conflict, even if the file already matches the desired state or is due for deletion. Report which attributes changed, including expected and actual modes for a permission change.
 
-If the file matches the manifest and is still desired, use `KEEP` only when both digest and mode also match the desired state. Otherwise use `REPLACE`, including when only the desired mode changed. A source path change alone updates provenance on `KEEP`.
+If the file matches the ledger and is still desired, use `KEEP` only when both digest and mode also match the desired state. Otherwise use `REPLACE`, including when only the desired mode changed. A source path change alone updates provenance on `KEEP`.
 
 Both `COPY` and `REPLACE` apply the desired permissions as part of the operation. The plan has no separate `CHMOD` action. Record success only after the desired contents and mode are in place.
 
 ## Parent directory checks
 
-Add one plan entry per distinct parent directory below the selected home, including parents needed only to inspect obsolete inventory paths. The home itself is the starting point and has no entry. For `a/b/ccc.txt`, inspect `a`, then `a/b`, then the file. Siblings share the same parent entries. Existing unmanaged directories participate in these checks without becoming owned.
+Add one plan entry per distinct parent directory below the selected home, including parents needed only to inspect obsolete ledger paths. The home itself is the starting point and has no entry. For `a/b/ccc.txt`, inspect `a`, then `a/b`, then the file. Siblings share the same parent entries. Existing unmanaged directories participate in these checks without becoming owned.
 
 Inspect each component without following symlinks. A symlink in any parent position is a hard error in every mode, including `--force`. Stop before inspecting descendants or executing the plan. Report the blocking path so the caller can resolve it. During execution, guard against parents replaced by symlinks since inspection. Create missing parents only for desired paths.
 
@@ -139,7 +139,7 @@ When a desired regular file’s destination is itself a symlink, report a confli
 
 ## Conflict modes
 
-An existing regular file at a desired destination with no manifest entry is a conflict, even when its contents and mode match exactly. The same rule applies when a first install copied the file but stopped before recording ownership.
+An existing regular file at a desired destination with no ledger entry is a conflict, even when its contents and mode match exactly. The same rule applies when a first install copied the file but stopped before recording ownership.
 
 Resolve each file conflict independently. All three modes proceed with safe operations.
 
@@ -156,14 +156,14 @@ Once adopted, a file is subject to normal cleanup. Configuration errors such as 
 ## Reconciliation
 
 1. **Discover** regular files in active mappings in memory. Fail on an unreadable or missing active source before inferring any deletions.
-2. **Merge** manifest entries into the same tree by key. Each node now holds an optional desired entry and an optional expected entry. Planning leaves the inventory unchanged.
+2. **Merge** ledger entries into the same tree by key. Each node now holds an optional desired entry and an optional expected entry. Planning leaves the ledger unchanged.
 3. **Inspect** the combined tree in parent-first order, including intermediate directories. Record actual state, distinguishing a missing file from an inspection error.
 4. **Resolve** conflicts against the selected policy. A separate pass lets the user review the whole plan before any writes.
 5. **Execute and commit** one operation at a time. Insert or update ownership after creation, adoption, replacement or a change of provenance. Remove the record on deletion, confirmed absence of an obsolete object or explicit skip. An unchanged `KEEP` needs no write. A dry run stops before this step.
 
 Use the [reconciliation matrix](acceptance.md#reconciliation-matrix) to decide each action from the desired type, ownership record and actual object. A type conversion requires a matching owned object for automatic replacement. Remove the old object and commit its removal before creating and recording the new one. Process a file-to-directory conversion before installing children and a directory-to-file conversion after removing obsolete children.
 
-Only desired paths, inventory paths and their parents enter the plan. A move to a new destination creates two nodes. The old file still has to pass the deletion check.
+Only desired paths, ledger paths and their parents enter the plan. A move to a new destination creates two nodes. The old file still has to pass the deletion check.
 
 See the [acceptance scenarios](acceptance.md) for the default and forced outcomes.
 
