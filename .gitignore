@@ -1,0 +1,5 @@
+/dotsync
+/dist/
+*.test
+/coverage.out
+.DS_Store
