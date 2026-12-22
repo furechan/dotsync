@@ -1,12 +1,12 @@
 #!/bin/sh
-# Usage: sh install-release.sh [vX.Y.Z]
+# Usage: sh install.sh [vX.Y.Z]
 set -eu
 
 main() {
     repo=furechan/dotsync
     version=${1:-latest}
     if [ "$#" -gt 1 ] || ! printf '%s\n' "$version" | grep -Eq '^(latest|v[0-9]+\.[0-9]+\.[0-9]+)$'; then
-        echo 'Usage: sh install-release.sh [vX.Y.Z]' >&2
+        echo 'Usage: sh install.sh [vX.Y.Z]' >&2
         exit 1
     fi
     case "$(uname -s)/$(uname -m)" in

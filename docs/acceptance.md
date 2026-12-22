@@ -1,3 +1,8 @@
+---
+layout: default
+title: Acceptance scenarios · dotsync
+---
+
 # Acceptance scenarios
 
 Start with table-driven Go tests for the in-memory merge and file decisions. Then test discovery, ledger loading and destination inspection with a temporary checkout, home and ledger. Verify that dry runs leave the home and ledger unchanged before implementing writes.

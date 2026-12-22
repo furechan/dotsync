@@ -12,9 +12,9 @@ Install the latest release from [GitHub Pages](https://furechan.github.io/dotsyn
 curl -fsSL https://furechan.github.io/dotsync/install.sh | sh
 ```
 
-The [installer](install-release.sh) detects macOS arm64, Linux arm64 or Linux amd64 and verifies the download before replacing `~/.local/bin/dotsync`. It requires curl and either sha256sum or shasum. You can also [download binaries and checksums](https://github.com/furechan/dotsync/releases/latest) directly.
+The [installer](docs/install.sh) detects macOS arm64, Linux arm64 or Linux amd64 and verifies the download before replacing `~/.local/bin/dotsync`. It requires curl and either sha256sum or shasum. You can also [download binaries and checksums](https://github.com/furechan/dotsync/releases/latest) directly.
 
-To pin both the script and binary to a particular version, download the script from that tag.
+To pin both the script and binary to v0.1.0, use the original installer path from that tag.
 
 ```sh
 curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.1.0/install-release.sh
@@ -130,16 +130,9 @@ dotsync stages each file in `<home>/.local/state/dotsync/tmp/` (mode `0700`). De
 
 `make dist` cross-compiles standalone macOS arm64, Linux arm64 and Linux amd64 binaries in `dist/` with CGO disabled. The arm64 CLI and Go test suite have run on Ubuntu 26.04 under OrbStack. See the [interruption test](docs/acceptance.md#linux-arm64-runtime-check) for recovery limits.
 
-## Preview the documentation
+## Documentation
 
-The [Pages workflow](.github/workflows/pages.yml) renders Markdown from `docs/` and copies the root installer to `install.sh` whenever the site sources change on `main`. Edit `install-release.sh` to update the public script. To preview locally, run these commands and open [localhost:8000](http://localhost:8000/).
-
-```sh
-python3 -m venv dist/docs-env
-dist/docs-env/bin/pip install -r docs/requirements.txt
-dist/docs-env/bin/python scripts/build_docs.py
-python3 -m http.server 8000 --bind 127.0.0.1 --directory dist/pages
-```
+GitHub Pages publishes [the site](https://furechan.github.io/dotsync/) directly from `docs/` on `main`. Edit [index.md](docs/index.md) for the landing page and [the shared Jekyll layout](docs/_layouts/default.html) for navigation. GitHub serves [docs/install.sh](docs/install.sh) unchanged at `/dotsync/install.sh`. Keep the script free of Jekyll front matter and check it with `sh -n docs/install.sh`.
 
 ## License
 

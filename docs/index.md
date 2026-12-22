@@ -1,3 +1,8 @@
+---
+layout: default
+title: dotsync · Dotfiles for macOS and Linux
+---
+
 <div class="hero">
 <p class="eyebrow">Command-line tool for macOS &amp; Linux</p>
 <h1>Sync your dotfiles.</h1>
@@ -8,7 +13,7 @@
 <div class="bar"><span>Install the latest release</span><button type="button" hidden>Copy command</button></div>
 <pre><code id="install">curl -fsSL https://furechan.github.io/dotsync/install.sh | sh</code></pre>
 </div>
-<p class="meta"><a href="https://github.com/furechan/dotsync/blob/main/install-release.sh">Inspect the script</a> &nbsp;·&nbsp; <a href="https://github.com/furechan/dotsync/releases/latest">Download binaries</a></p>
+<p class="meta"><a href="https://github.com/furechan/dotsync/blob/main/docs/install.sh">Inspect the script</a> &nbsp;·&nbsp; <a href="https://github.com/furechan/dotsync/releases/latest">Download binaries</a></p>
 
 The installer verifies the binary’s SHA-256 checksum and places it in `~/.local/bin`. It supports macOS arm64 and Linux arm64 or amd64. Add that directory to your `PATH` to run `dotsync`.
 

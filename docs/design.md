@@ -1,8 +1,13 @@
+---
+layout: default
+title: Design · dotsync
+---
+
 # dotsync design
 
 dotsync deploys independent copies of regular files from a checkout to one machine. Changes never flow back into the checkout. The proposed Go CLI updates a machine-local ownership ledger after each operation.
 
-See the [README](../README.md) for a disposable installation example.
+See the [README](https://github.com/furechan/dotsync#try-it-in-a-disposable-home) for a disposable installation example.
 
 ## CLI
 
@@ -92,7 +97,7 @@ For example, `/Users/frederic/.config/Git/config` retains that spelling in `path
 
 ## Ownership ledger
 
-The ledger lists the objects dotsync currently owns. Store it under `<home>/.local/state/dotsync/`. The planner and writer use `ledger.db` with the [version 1 schema](../cmd/dotsync/ledger.sql). The writer commits each change separately. Ledger infrastructure is unmanaged. An exclusive advisory lock on the selected home covers planning through execution. Dry runs use a shared lock and read closed databases without creating sidecars. A missing ledger starts an empty installation. Reject unreadable or unsupported state and duplicate normalized keys before execution.
+The ledger lists the objects dotsync currently owns. Store it under `<home>/.local/state/dotsync/`. The planner and writer use `ledger.db` with the [version 1 schema](https://github.com/furechan/dotsync/blob/main/cmd/dotsync/ledger.sql). The writer commits each change separately. Ledger infrastructure is unmanaged. An exclusive advisory lock on the selected home covers planning through execution. Dry runs use a shared lock and read closed databases without creating sidecars. A missing ledger starts an empty installation. Reject unreadable or unsupported state and duplicate normalized keys before execution.
 
 | Object | Recorded fields | Ownership rule |
 | --- | --- | --- |
@@ -179,7 +184,7 @@ Build all three standalone binaries from the same revision in one local build st
 
 Run `make dist` to build all targets with the CGO-free `modernc.org/sqlite` driver. Keep build output in the ignored `dist/` directory. Push a version tag such as `v0.1.0` to run tests and publish binaries and checksums through GitHub Releases.
 
-The repository’s `install-release.sh` installs the selected platform binary in `~/.local/bin`. The caller may pin a release or select the latest one.
+The repository’s `docs/install.sh` installs the selected platform binary in `~/.local/bin`. The caller may pin a release or select the latest one.
 
 ## Migration from Stow
 
