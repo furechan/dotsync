@@ -16,9 +16,65 @@ sh install-release.sh v0.1.0
 
 Omit the version argument to install the latest release. For a local build, clone the repository and run `make build`.
 
-## Try it
+## Example dotfiles checkout
 
-Run from the repository root with Go installed. This example creates a temporary checkout and an empty home.
+Suppose you keep Git and Zsh settings on every machine, use different AWS configurations on Mac and Orb, and optionally install a SOPS configuration.
+
+```text
+~/dotfiles/
+├── dotsync.json
+├── shared/
+│   ├── git/
+│   │   └── .config/git/
+│   │       ├── config
+│   │       └── ignore
+│   ├── zsh/.zshenv
+│   └── sops/config.yaml
+├── mac/
+│   ├── aws/.aws/config
+│   └── ssh/.ssh/config
+└── orb/
+    └── aws/.aws/config
+```
+
+Save this as `~/dotfiles/dotsync.json` alongside the three source directories.
+
+```json
+[
+  {"src": "shared/git"},
+  {"src": "shared/zsh"},
+  {"src": "shared/sops", "dest": ".config/sops", "tags": ["sops"]},
+  {"src": "mac/aws", "tags": ["mac"], "readonly": true},
+  {"src": "mac/ssh", "tags": ["mac"]},
+  {"src": "orb/aws", "tags": ["orb"], "readonly": true}
+]
+```
+
+Each `src` is relative to the configuration file. Its contents go directly under the selected home unless you specify `dest`. For example, `shared/git/.config/git/config` lands at `~/.config/git/config`. Source symlinks are skipped.
+
+### Preview and apply
+
+With `~/.local/bin` on your `PATH`, preview the Mac installation with SOPS, then apply the same selection.
+
+```sh
+cd ~/dotfiles
+dotsync --dry-run --tags mac,sops dotsync.json
+dotsync --tags mac,sops dotsync.json
+```
+
+| Selection | Files installed |
+| --- | --- |
+| Base (always included) | `~/.config/git/config`, `~/.config/git/ignore`, `~/.zshenv` |
+| `mac` | `~/.aws/config` from `mac/aws` and `~/.ssh/config` |
+| `sops` | `~/.config/sops/config.yaml` |
+
+On Orb, use `dotsync --tags orb dotsync.json` for the base files and Orb’s AWS configuration. Both AWS mappings remove write permissions from the deployed copy. Select only one of `mac` and `orb` because they target the same file.
+
+**Supply every extra you want on each run.** Tags add to the base within one invocation. Running with just `--tags mac` after `--tags mac,sops` schedules the previously installed SOPS file for removal. Use `-t mac -t sops` as a shorthand for `--tags mac,sops`.
+
+## Try it in a disposable home
+
+Run from the dotsync source repository root with Go installed. This example creates a temporary checkout and an empty home.
 
 ```sh
 make test
@@ -47,12 +103,6 @@ Add `--json` for the complete plan, including conflicts. Successful executions a
 
 Each successful operation updates the [SQLite inventory](cmd/dotsync/inventory.sql) under `<home>/.local/state/dotsync/state.db`. A failure stops the run and preserves earlier commits. Preview again before retrying. An interruption between a filesystem change and its database commit may leave a conflict. There is no automatic rollback or undo.
 
-## Configuration
-
-Supply one JSON file. Relative sources resolve from its directory. Relative destinations default to `.` under the selected home. Source discovery skips symlinks. Set `"readonly": true` to remove write bits from the desired file modes.
-
-Untagged mappings form the base. Use `--tags mac,sops` or `-t mac -t sops` to add the same extras. Every invocation describes the entire installation. Omitting an extra can schedule deletion of its previously owned files. See the [example configuration](docs/design.md#base-installation-and-extras).
-
 ## Safe copies
 
 dotsync stages each file in `<home>/.local/state/dotsync/tmp/` (mode `0700`). Destinations must share a filesystem with that directory. The next write run cleans up an interrupted copy. Dry runs leave it untouched. There is no staging path override or cross-filesystem fallback.
@@ -69,7 +119,6 @@ dotsync stages each file in `<home>/.local/state/dotsync/tmp/` (mode `0700`). De
 ## Builds
 
 `make dist` cross-compiles standalone macOS arm64, Linux arm64 and Linux amd64 binaries in `dist/` with CGO disabled. The arm64 CLI and Go test suite have run on Ubuntu 26.04 under OrbStack. See the [interruption test](docs/acceptance.md#linux-arm64-runtime-check) for recovery limits.
-
 
 ## License
 
