@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Publish the documentation and installer at [furechan.github.io/dotsync](https://furechan.github.io/dotsync/).
 - Rename the SQLite ownership database to `ledger.db`. Dry runs still read `state.db`, and the next sync migrates it without changing the schema.
 
 ## v0.1.0

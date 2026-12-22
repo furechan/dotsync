@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$title</title>
+  <meta name="description" content="Install and use dotsync, a one-way dotfile deployment tool for macOS and Linux.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./" aria-label="dotsync home"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#124b42"/><path d="M7 10l6 6-6 6" fill="none" stroke="#caffb8" stroke-width="3"/><path d="M16 22h9" stroke="white" stroke-width="3"/></svg>dotsync</a>
+    <nav aria-label="Main"><a href="design.html">Design</a><a href="acceptance.html">Tests</a><a href="https://github.com/furechan/dotsync">GitHub ↗</a></nav>
+  </header>
+  <main>$body</main>
+  <footer><span>dotsync</span><a href="https://github.com/furechan/dotsync/releases">Releases</a><a href="https://github.com/furechan/dotsync/blob/main/LICENSE">MIT license</a></footer>
+  <script>
+    const button = document.querySelector('.bar button');
+    if (button && navigator.clipboard) {
+      button.hidden = false;
+      button.addEventListener('click', async () => {
+        const command = document.getElementById('install');
+        try {
+          await navigator.clipboard.writeText(command.textContent);
+          button.textContent = 'Copied!';
+        } catch {
+          window.getSelection().selectAllChildren(command);
+          button.textContent = 'Copy selected text';
+        }
+        setTimeout(() => button.textContent = 'Copy command', 2500);
+      });
+    }
+  </script>
+</body>
+</html>

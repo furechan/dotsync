@@ -1,0 +1,58 @@
+:root {
+  --ink: #182c27;
+  --green: #106454;
+  --line: #d7e0d8;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box }
+body {
+  background: #fafbf7;
+  color: var(--ink);
+  margin: auto;
+  padding: 0 24px;
+  max-width: 900px;
+  font: 17px/1.65 system-ui, sans-serif;
+}
+header, nav, .brand, footer, .bar { display: flex; align-items: center; gap: 1.3rem }
+header, .bar { justify-content: space-between }
+header, footer { padding: 24px 0; font-size: .93rem }
+header { border-bottom: 1px solid var(--line); flex-wrap: wrap }
+footer { border-top: 1px solid var(--line); margin: 64px 0 16px }
+footer span { margin-right: auto; font-weight: 700 }
+a { color: var(--green); text-underline-offset: 4px }
+a:hover { color: #90401f }
+header a, footer a { text-decoration: none }
+.brand { color: var(--ink); font: bold 1.45rem var(--mono); letter-spacing: -.06em; gap: 10px }
+h1, h2 { line-height: 1.12; letter-spacing: -.025em; text-wrap: balance }
+h1 { margin: 52px 0 20px; font-size: clamp(2.5rem, 6vw, 3.5rem) }
+h2 { margin: 52px 0 18px; font-size: 1.8rem; scroll-margin: 20px }
+.hero { margin: clamp(40px, 7vw, 78px) 0 32px }
+.eyebrow, .bar { font: 600 .81rem/1.5 var(--mono) }
+.eyebrow { color: var(--green); text-transform: uppercase; letter-spacing: .08em }
+.hero h1 { font-size: clamp(2.45rem, 8vw, 4.9rem); margin: 16px 0; letter-spacing: -.032em }
+.lead { max-width: 630px; font-size: 1.3rem; line-height: 1.5; color: #465c54 }
+p, li { overflow-wrap: anywhere }
+li { margin: .5em 0 }
+pre, code { font-family: var(--mono) }
+code { font-size: .9em; background: #eaf0e9; padding: .12em .28em; border-radius: 4px }
+pre { padding: 22px; background: #edf2ec; overflow: auto; border-radius: 9px; line-height: 1.55 }
+pre code { padding: 0; background: none }
+.terminal { background: #123d35; border-radius: 12px; color: #fff; padding: 18px 24px 24px }
+.bar { color: #c2e7d9; min-height: 34px }
+button { font: inherit; color: #123d35; background: #caffb8; cursor: pointer; border: none; padding: 8px 12px; border-radius: 6px }
+button:hover { background: white }
+.terminal pre { margin: 18px 0 0; padding: 0; background: none; font-size: 1.15rem; white-space: pre-wrap; overflow-wrap: anywhere }
+.meta { font-size: .94rem; margin: 12px 0 28px }
+table { display: block; overflow-x: auto; border-collapse: collapse; font-size: .92rem }
+th, td { border-bottom: 1px solid var(--line); text-align: left; padding: 10px 14px; vertical-align: top }
+th { background: #eaf0e9 }
+details { background: #edf2ec; padding: 14px 20px; border-radius: 8px }
+summary { cursor: pointer; font-weight: 600 }
+@media (max-width: 540px) {
+  body { padding: 0 16px; font-size: 16px }
+  header, footer, nav { gap: 12px; font-size: .85rem }
+  .lead { font-size: 1.1rem }
+  .terminal, pre { padding: 16px }
+  .terminal pre { font-size: 1rem }
+  .bar { gap: 10px; font-size: .74rem; flex-wrap: wrap }
+}
