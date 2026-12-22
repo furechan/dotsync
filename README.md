@@ -2,7 +2,19 @@
 
 dotsync deploys independent copies of regular files from a checkout to a home directory. It compares the desired tree, the ownership inventory and the actual filesystem.
 
-**Prototype with writes enabled.** Use `--dry-run` to preview without prompting or writing. Without it, dotsync applies the complete installation and removes obsolete owned files. Use a disposable `--home` for testing. The default is `$HOME`.
+**Early release.** Use `--dry-run` to preview without prompting or writing. Without it, dotsync applies the complete installation and removes obsolete owned files. Use a disposable `--home` for testing. The default is `$HOME`.
+
+## Install
+
+Download a binary and its SHA-256 [checksums](https://github.com/furechan/dotsync/releases/latest) or use the installer. It detects macOS arm64, Linux arm64 or Linux amd64 and verifies the download before replacing `~/.local/bin/dotsync`. It requires curl and either sha256sum or shasum.
+
+```sh
+curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.1.0/install-release.sh
+sh install-release.sh v0.1.0
+~/.local/bin/dotsync --version
+```
+
+Omit the version argument to install the latest release. For a local build, clone the repository and run `make build`.
 
 ## Try it
 
@@ -45,8 +57,9 @@ Untagged mappings form the base. Use `--tags mac,sops` or `-t mac -t sops` to ad
 
 dotsync stages each file in `<home>/.local/state/dotsync/tmp/` (mode `0700`). Destinations must share a filesystem with that directory. The next write run cleans up an interrupted copy. Dry runs leave it untouched. There is no staging path override or cross-filesystem fallback.
 
-## Prototype limits
+## Limits
 
+- Keep the source checkout and mapped destinations separate. Overlap can let cleanup delete a source before it is copied.
 - Use an existing home directory. Destinations must stay within it. An empty source directory still requires its mapped destination to exist. Unknown tags and configurations with no active mappings are errors.
 - dotsync checks case sensitivity once at the selected home. It assumes the same lookup rules throughout the tree. If automatic detection is unavailable, the default is case-insensitive on macOS and case-sensitive on Linux. Use `--ignore-case=true` or `--ignore-case=false` to override detection.
 - Missing inventory means no ownership. Dry runs refuse SQLite journal or WAL sidecars. A normal run allows SQLite to recover an interrupted transaction. A home directory lock prevents overlapping dotsync writers.
@@ -56,3 +69,8 @@ dotsync stages each file in `<home>/.local/state/dotsync/tmp/` (mode `0700`). De
 ## Builds
 
 `make dist` cross-compiles standalone macOS arm64, Linux arm64 and Linux amd64 binaries in `dist/` with CGO disabled. The arm64 CLI and Go test suite have run on Ubuntu 26.04 under OrbStack. See the [interruption test](docs/acceptance.md#linux-arm64-runtime-check) for recovery limits.
+
+
+## License
+
+[MIT](LICENSE). Releases include the dependency notices in `licenses.txt`.

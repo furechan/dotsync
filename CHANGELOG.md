@@ -1,0 +1,12 @@
+# Changelog
+
+## v0.1.0
+
+First release for macOS arm64 and Linux arm64/amd64.
+
+- Deploy independent file copies from a JSON configuration with additive tags and read-only mappings.
+- Preview changes in text or JSON. Resolve file conflicts interactively or with `--lazy` and `--force`.
+- Track file and directory ownership in SQLite after each completed operation.
+- Stage verified copies privately and protect locally edited files during cleanup.
+
+Use a disposable home for migration testing. Keep sources separate from destinations. The filesystem and ownership database commit independently, so an interrupted run may need conflict resolution.

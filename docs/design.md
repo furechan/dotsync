@@ -177,9 +177,9 @@ Build all three standalone binaries from the same revision in one local build st
 | linux | arm64 | `dist/dotsync-linux-arm64` |
 | linux | amd64 | `dist/dotsync-linux-amd64` |
 
-Run `make dist` to build all targets with the CGO-free `modernc.org/sqlite` driver. Keep build output in the ignored `dist/` directory. Distribution options include GitHub Releases or shipping the binaries outside mapped trees in the dotfiles checkout.
+Run `make dist` to build all targets with the CGO-free `modernc.org/sqlite` driver. Keep build output in the ignored `dist/` directory. Push a version tag such as `v0.1.0` to run tests and publish binaries and checksums through GitHub Releases.
 
-The proposed dotfiles launcher selects the binary by operating system and architecture, forwards the caller’s arguments and preserves the exit status. An unsupported platform or missing binary should produce a clear error before synchronization starts.
+The repository’s `install-release.sh` installs the selected platform binary in `~/.local/bin`. The caller may pin a release or select the latest one.
 
 ## Migration from Stow
 
@@ -191,7 +191,6 @@ Map existing Stow directories individually, verify destination parity, then unst
 
 ## Open decisions
 
-- Where in dotfiles should the binaries and launcher live?
 - How should we handle mixed filesystem policies below the home, filesystem-specific Unicode case mappings and spelling-only renames?
 - Should more type conflicts be overridable? The current CLI allows removing an obsolete leaf symlink with approval. Directory type conflicts and special files block execution.
 - Should we persist a pending operation before changing the filesystem to help diagnose interrupted writes?

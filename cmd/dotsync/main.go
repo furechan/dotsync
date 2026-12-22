@@ -11,6 +11,28 @@ import (
 	"strings"
 )
 
+var buildVersion = "dev"
+
+const help = `Usage: dotsync [options] <config>
+
+Sync all selected mappings. Omitting an extra can remove its owned files.
+
+  -n, --dry-run          Preview without writing or prompting
+      --home DIR         Use DIR for files and state (default $HOME)
+  -t, --tags LIST        Add comma-separated tags (repeatable)
+  -i, --interactive      Ask about conflicts before applying changes (default)
+  -l, --lazy             Skip conflicts and release ownership
+  -f, --force            Approve file replacement, adoption and deletion
+      --ignore-case=BOOL Override filesystem case detection
+      --json             Print the complete plan and results as JSON
+  -v, --verbose          Include unchanged files and directories
+  -q, --quiet            Suppress normal output
+      --version          Print version
+  -h, --help             Show this help
+
+Exit status: 0 success, 1 error, 2 preview conflicts or skipped files.
+`
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, out, diagnostic io.Writer) int {
@@ -21,8 +43,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	flags := flag.NewFlagSet("dotsync", flag.ContinueOnError)
 	flags.SetOutput(diagnostic)
 	flags.Usage = func() {
-		fmt.Fprintln(diagnostic, "Usage: dotsync [options] <config>")
-		flags.PrintDefaults()
+		fmt.Fprint(diagnostic, help)
 	}
 	var dry, verbose bool
 	var lazy, force, interactive, quiet, version bool
@@ -73,7 +94,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		}
 	})
 	if version {
-		fmt.Fprintln(out, "dotsync dev")
+		fmt.Fprintln(out, "dotsync", buildVersion)
 		return 0
 	}
 	if flags.NArg() != 1 || *home == "" || (lazy && force) || (interactive && (lazy || force)) || (quiet && (verbose || *structured)) {
@@ -109,6 +130,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		}
 	}
 	status := 0
+	counts := map[string]int{}
 	for _, n := range plan {
 		if n.Result == "skipped" || (dry && n.Conflict != "") {
 			status = 2
@@ -116,14 +138,38 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		if *structured || quiet {
 			continue
 		}
+		label := n.Action
 		if n.Result == "skipped" {
-			fmt.Fprintf(out, "SKIP      %s  %s\n", n.Path, n.Conflict)
+			label = "SKIP"
 		} else if dry && n.Conflict != "" {
-			fmt.Fprintf(out, "CONFLICT  %s  %s (%s)\n", n.Path, n.Conflict, n.Action)
+			label = "CONFLICT"
 		} else if n.Action == "KEEP" && n.Desired.Source != n.Owned.Source {
+			label = "UPDATE SOURCE"
+		}
+		counts[label]++
+		if label == "SKIP" {
+			fmt.Fprintf(out, "SKIP      %s  %s\n", n.Path, n.Conflict)
+		} else if label == "CONFLICT" {
+			fmt.Fprintf(out, "CONFLICT  %s  %s (%s)\n", n.Path, n.Conflict, n.Action)
+		} else if label == "UPDATE SOURCE" {
 			fmt.Fprintf(out, "KEEP      %s  source → %s\n", n.Path, n.Desired.Source)
 		} else if verbose || n.Action != "KEEP" {
 			fmt.Fprintf(out, "%-9s %s\n", n.Action, n.Path)
+		}
+	}
+	if !quiet && !*structured && (verbose || counts["KEEP"] != len(plan)) {
+		title := "Applied"
+		if dry {
+			title = "Preview"
+		}
+		var parts []string
+		for _, action := range []string{"CREATE", "COPY", "REPLACE", "ADOPT", "CONVERT", "UPDATE SOURCE", "DELETE", "RELEASE", "FORGET", "KEEP", "SKIP", "CONFLICT"} {
+			if count := counts[action]; count > 0 {
+				parts = append(parts, fmt.Sprintf("%s %d", strings.ToLower(action), count))
+			}
+		}
+		if len(parts) > 0 {
+			fmt.Fprintf(out, "%s  %s\n", title, strings.Join(parts, ", "))
 		}
 	}
 	if *structured {
