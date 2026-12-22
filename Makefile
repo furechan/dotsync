@@ -1,6 +1,7 @@
 VERSION ?= dev
 LDFLAGS = -s -w -X main.buildVersion=$(VERSION)
-ARTIFACTS = dotsync-darwin-arm64 dotsync-linux-arm64 dotsync-linux-amd64
+PLATFORMS = darwin/arm64 linux/arm64 linux/amd64
+ARTIFACTS = $(addprefix dotsync-,$(subst /,-,$(PLATFORMS)))
 
 .PHONY: test build dist
 
@@ -12,7 +13,7 @@ build:
 
 dist:
 	mkdir -p dist
-	@set -e; for target in darwin/arm64 linux/arm64 linux/amd64; do \
+	@set -e; for target in $(PLATFORMS); do \
 		os=$${target%/*}; arch=$${target#*/}; \
 		echo "Building $$target"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o dist/dotsync-$$os-$$arch ./cmd/dotsync; \
