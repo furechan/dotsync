@@ -6,7 +6,7 @@ dotsync deploys independent copies of regular files from a checkout to a home di
 
 ## Install
 
-Install the latest release from [GitHub Pages](https://furechan.github.io/dotsync/).
+Run the installer to download the latest dotsync binary from [GitHub Releases](https://github.com/furechan/dotsync/releases/latest).
 
 ```sh
 curl -fsSL https://furechan.github.io/dotsync/install.sh | sh
