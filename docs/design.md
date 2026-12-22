@@ -5,79 +5,13 @@ title: Design · dotsync
 
 # dotsync design
 
-dotsync deploys independent copies of regular files from a checkout to one machine. Changes never flow back into the checkout. The proposed Go CLI updates a machine-local ownership ledger after each operation.
+dotsync deploys independent copies of regular files from a checkout to one machine. Changes never flow back into the checkout. dotsync updates a machine-local ownership ledger after each operation.
 
-See the [README](https://github.com/furechan/dotsync#try-it-in-a-disposable-home) for a disposable installation example.
+See the [CLI reference](cli.md) for command options, mapping selection and conflict modes.
 
-## CLI
+## Desired tree
 
-```text
-dotsync [options] <config>
-```
-
-| Option | Behavior |
-| --- | --- |
-| `--ignore-case=BOOL` | Override automatic case detection for the selected home. |
-| `--home DIR` | Use DIR for relative destinations and the ownership ledger. Defaults to `$HOME`. |
-| `-t, --tags LIST` | Enable comma-separated extras. Repeated flags combine their tags. |
-| `-i, --interactive` | Ask about each conflict (default). |
-| `-l, --lazy` | Skip conflicts and release ownership of skipped files. |
-| `-f, --force` | Approve all proposed file actions, including deletions. |
-| `-n, --dry-run` | Preview the plan without prompting or writing. |
-| `--json` | Write machine-readable output to stdout and diagnostics to stderr. |
-| `-v, --verbose` | Include unchanged files in human-readable output. |
-| `-q, --quiet` | Suppress normal output while preserving errors. |
-| `-h, --help` | Show help. |
-| `--version` | Show the version. |
-
-The three conflict modes are mutually exclusive. Interactive input is read from stdin. Missing input at a prompt cancels execution. Exit status 2 signals skipped files or conflicts in a dry run. Errors return 1. For a complete machine-readable plan, including conflicts and proposed actions, use `--dry-run --json`. For example, preview a staged installation with the following command.
-
-```sh
-dotsync --home /tmp/test-home --dry-run --json --tags mac dotsync.json
-```
-
-This reads ownership from `/tmp/test-home/.local/state/dotsync/`. The checkout and configuration file stay in place. Relative sources still resolve from the configuration directory.
-
-## Base installation and extras
-
-Supply one JSON file containing a list of unnamed directory mappings. Only `src` is required. The optional fields are `dest`, `tags` and `readonly`. Omitting `dest` is equivalent to `"dest": "."`, which places the contents of `src` directly under the selected home.
-
-```json
-[
-  {"src": "shared/git"},
-  {"src": "shared/zsh", "readonly": true},
-  {"src": "mac/iterm",   "tags": ["mac"]},
-  {"src": "linux/tmux",  "tags": ["orb", "ec2"]},
-  {"src": "shared/sops", "dest": ".config/sops", "tags": ["sops"]}
-]
-```
-
-Resolve relative `src` paths against the configuration file's directory and relative `dest` paths against the selected home. Recursively copy each file using its path relative to `src`. For example, `shared/git/.gitconfig` lands at `~/.gitconfig` and `shared/sops/config.yaml` lands at `~/.config/sops/config.yaml`.
-
-Untagged mappings form the base and always participate. Each requested tag adds every mapping that lists it. A mapping with several matching tags participates once. Neither mapping order nor tag order gives a file priority over another at the same destination.
-
-| Invocation | Desired installation |
-| --- | --- |
-| `dotsync dotsync.json` | Git and Zsh |
-| `dotsync --tags mac dotsync.json` | Git, Zsh and iTerm |
-| `dotsync --tags mac,sops dotsync.json` | Git, Zsh, iTerm and SOPS |
-| `dotsync --tags orb,ec2 dotsync.json` | Git, Zsh and tmux |
-
-**Every run reconciles the entire installation.** Supply all wanted extras together on each run. After installing with `--tags mac,sops`, running with only `--tags mac` removes unchanged files owned solely through the SOPS mapping. Local edits trigger conflicts by default. Running without tags returns to the base installation. Use `--dry-run` to preview all changes, including deletions.
-
-Each active mapping requires its destination directory, even when the source is empty. Create missing parents, share directory entries across mappings and leave existing unmanaged directories unowned. The home itself is implicit. Only explicit mapping destinations and parents of desired paths are required. Obsolete owned files remain subject to normal cleanup.
-
-## Source symlinks
-
-Walk real directories and include only regular files. Ignore source symlinks, including broken links and links to directories. Never copy a link, read its target through the link or descend into a linked directory.
-
-If a regular file becomes a symlink and no other mapping supplies its destination, the old owned copy becomes a cleanup candidate. The usual digest and mode checks still protect local edits.
-
-## Read-only copies
-
-By default, or with `"readonly": false`, preserve each source file’s permissions. With `"readonly": true`, clear the owner, group and other write bits on every deployed regular file in the mapping. Preserve read and execute bits. Leave source files and directory permissions untouched.
-
-Use the resulting mode when comparing desired files with installed copies and when recording ownership. Changing only `readonly` can require a permission update even when the file contents are unchanged.
+Build the desired tree from the [active mappings](cli.md#base-installation-and-extras). Include each mapping destination, regular files and their parents below the installation home. Skip source symlinks. Merge shared parents and reject duplicate file destinations. Apply the mapping’s `readonly` setting to each desired mode before comparing it with the ledger.
 
 ## Path identity and ownership
 
@@ -142,22 +76,6 @@ Treat insufficient directory access as a blocking conflict. Preview identifies t
 
 When a desired regular file’s destination is itself a symlink, report a conflict even if the link is broken or points to the source. Inspect the link itself without following it. Interactive mode asks whether to replace the link with an independent regular file. `--lazy` skips it and releases any ownership. With approval or `--force`, replace only the link, apply the desired mode and record the installed file. Never modify the referent.
 
-## Conflict modes
-
-An existing regular file at a desired destination with no ledger entry is a conflict, even when its contents and mode match exactly. The same rule applies when a first install copied the file but stopped before recording ownership.
-
-Resolve each file conflict independently. All three modes proceed with safe operations.
-
-| Mode | When a file conflicts |
-| --- | --- |
-| Interactive (default) | Ask whether to perform the proposed action or skip this file. Show the path and action, including when the only change is taking ownership. |
-| `--lazy` | Skip the file without prompting. Leave the file untouched and remove any ownership entry. |
-| `--force` | Perform the proposed action without prompting. Replace a differing file, adopt an identical unmanaged file without rewriting it, or delete an obsolete owned file even if locally edited. |
-
-**Skipping releases ownership.** Whether skipped interactively or with `--lazy`, the file stays on disk and has no ownership entry. If the path is still desired on the next run, the existing file conflicts as unmanaged, even if identical. If the path is no longer desired, dotsync leaves it alone. This also applies to a declined deletion.
-
-Once adopted, a file is subject to normal cleanup. Configuration errors such as duplicate destinations stop the run in every mode. No mode permits recursive deletion of a destination directory.
-
 ## Reconciliation
 
 1. **Discover** regular files in active mappings in memory. Fail on an unreadable or missing active source before inferring any deletions.
@@ -166,15 +84,15 @@ Once adopted, a file is subject to normal cleanup. Configuration errors such as 
 4. **Resolve** conflicts against the selected policy. A separate pass lets the user review the whole plan before any writes.
 5. **Execute and commit** one operation at a time. Insert or update ownership after creation, adoption, replacement or a change of provenance. Remove the record on deletion, confirmed absence of an obsolete object or explicit skip. An unchanged `KEEP` needs no write. A dry run stops before this step.
 
-Use the [reconciliation matrix](acceptance.md#reconciliation-matrix) to decide each action from the desired type, ownership record and actual object. A type conversion requires a matching owned object for automatic replacement. Remove the old object and commit its removal before creating and recording the new one. Process a file-to-directory conversion before installing children and a directory-to-file conversion after removing obsolete children.
+Use the [reconciliation matrix](behavior.md#reconciliation-matrix) to decide each action from the desired type, ownership record and actual object. A type conversion requires a matching owned object for automatic replacement. Remove the old object and commit its removal before creating and recording the new one. Process a file-to-directory conversion before installing children and a directory-to-file conversion after removing obsolete children.
 
 Only desired paths, ledger paths and their parents enter the plan. A move to a new destination creates two nodes. The old file still has to pass the deletion check.
 
-See the [acceptance scenarios](acceptance.md) for the default and forced outcomes.
+See [conflict modes](cli.md#conflict-modes) for how approval and skipping affect ownership.
 
 ## Cross-compilation and distribution
 
-Build all three standalone binaries from the same revision in one local build step. Set `CGO_ENABLED=0` and select each target with `GOOS` and `GOARCH`. The proposed output names use Go’s platform identifiers.
+Build all three standalone binaries from the same revision in one local build step. Set `CGO_ENABLED=0` and select each target with `GOOS` and `GOARCH`. The output names use Go’s platform identifiers.
 
 | GOOS | GOARCH | Artifact |
 | --- | --- | --- |

@@ -1,11 +1,11 @@
 ---
 layout: default
-title: Acceptance scenarios · dotsync
+title: Behavior · dotsync
 ---
 
-# Acceptance scenarios
+# Behavior
 
-Start with table-driven Go tests for the in-memory merge and file decisions. Then test discovery, ledger loading and destination inspection with a temporary checkout, home and ledger. Verify that dry runs leave the home and ledger unchanged before implementing writes.
+The matrix summarizes what happens to each path. The scenarios below show how to verify those decisions in a disposable home. See the [CLI reference](cli.md) for commands and the [design](design.md) for how dotsync builds the plan.
 
 ## Reconciliation matrix
 
@@ -29,7 +29,7 @@ Read each row as the desired type and the recorded ownership type. Choose the co
 - **Delete if matching** and **Convert if matching** require the same digest and mode check. A mismatch conflicts. A matching owned file can be removed before creating the desired directory.
 - **Clean up** checks an obsolete owned directory after processing its children. Remove it if empty. Otherwise leave it in place and release ownership.
 - **Convert if empty** requires the owned directory to be empty after planned child removals. If anything remains, the conversion is blocked. Never recursively delete contents.
-- **Conflict** prevents automatic changes. Apply the [conflict modes](design.md#conflict-modes) for regular file conflicts and [destination symlinks](design.md#destination-symlinks) at desired file paths. An obsolete leaf symlink may be removed with approval. Unresolved directory type conflicts and special files block execution. **Block** prevents execution in every mode.
+- **Conflict** prevents automatic changes. Apply the [conflict modes](cli.md#conflict-modes) for regular file conflicts and [destination symlinks](design.md#destination-symlinks) at desired file paths. An obsolete leaf symlink may be removed with approval. Unresolved directory type conflicts and special files block execution. **Block** prevents execution in every mode.
 
 ## File scenarios
 
@@ -130,7 +130,7 @@ Install two files, edit one locally and leave the other unchanged. Run again wit
 
 ## Base and extras
 
-Use the [example mappings](design.md#base-installation-and-extras) with one distinct file per source. Run these steps in sequence against the same installation.
+Use the [example mappings](cli.md#base-installation-and-extras) with one distinct file per source. Run these steps in sequence against the same installation.
 
 | Arguments | Expected result |
 | --- | --- |

@@ -101,36 +101,19 @@ The preview should show one `COPY`. Apply it to the same temporary home, then ve
 ./dotsync -n -v --home "$demo/home" "$demo/dotsync.json"
 ```
 
-## Conflicts and recovery
+## Documentation
 
-- Interactive mode asks about each file conflict before any changes. Answering no skips it. End of input cancels the run before execution.
-- `--lazy` skips file conflicts. **Skipping releases ownership**, even for a previously managed file. Its contents stay untouched.
-- `--force` approves file replacements, adoptions and deletions, including deletion of locally edited obsolete files. Linked parents, insufficient directory permissions and blocked type changes still stop the run.
+- [CLI reference](docs/cli.md) covers flags, configuration, conflict modes, JSON output, exit codes and recovery.
+- [Design](docs/design.md) explains reconciliation, the SQLite ownership ledger and safe file replacement.
+- [Behavior](docs/behavior.md) shows what happens to existing files, local edits, symlinks and obsolete directories.
 
-Add `--json` for the complete plan, including conflicts. Successful executions also report the result of each entry. Use `-v` to include unchanged paths in text output. Exit status is 0 on success, 1 on error or 2 for conflicts in a preview or skipped files in a sync.
-
-Each successful operation updates the [SQLite ledger](cmd/dotsync/ledger.sql) under `<home>/.local/state/dotsync/ledger.db`. A failure stops the run and preserves earlier commits. Preview again before retrying. An interruption between a filesystem change and its database commit may leave a conflict. There is no automatic rollback or undo.
-
-**Upgrading from v0.1.0 to the development build.** A dry run reads the old `state.db` in place. The next sync that opens the writer renames it to `ledger.db` without changing the records. If both files exist, dotsync stops. Avoid running v0.1.0 against a migrated home because it only recognizes the old name.
-
-## Safe copies
-
-dotsync stages each file in `<home>/.local/state/dotsync/tmp/` (mode `0700`). Destinations must share a filesystem with that directory. The next write run cleans up an interrupted copy. Dry runs leave it untouched. There is no staging path override or cross-filesystem fallback.
-
-## Limits
-
-- Keep the source checkout and mapped destinations separate. Overlap can let cleanup delete a source before it is copied.
-- Use an existing home directory. Destinations must stay within it. An empty source directory still requires its mapped destination to exist. Unknown tags and configurations with no active mappings are errors.
-- dotsync checks case sensitivity once at the selected home. It assumes the same lookup rules throughout the tree. If automatic detection is unavailable, the default is case-insensitive on macOS and case-sensitive on Linux. Use `--ignore-case=true` or `--ignore-case=false` to override detection.
-- Missing ledger means no ownership. Dry runs refuse SQLite journal or WAL sidecars. A normal run allows SQLite to recover an interrupted transaction. A home directory lock prevents overlapping dotsync writers.
-- Only empty owned directories can be removed. Pre-existing directories and the ledger infrastructure remain unmanaged. The last directory cleanup decision depends on which child deletions were approved.
-- See the [design](docs/design.md) and [acceptance scenarios](docs/acceptance.md) for the reconciliation matrix and remaining decisions.
+**Before syncing**, keep your checkout separate from mapped destinations. Skipping a conflict leaves the file in place and releases ownership. `--force` can delete locally edited files. There is no automatic rollback.
 
 ## Builds
 
-`make dist` cross-compiles standalone macOS arm64, Linux arm64 and Linux amd64 binaries in `dist/` with CGO disabled. The arm64 CLI and Go test suite have run on Ubuntu 26.04 under OrbStack. See the [interruption test](docs/acceptance.md#linux-arm64-runtime-check) for recovery limits.
+`make dist` cross-compiles standalone macOS arm64, Linux arm64 and Linux amd64 binaries in `dist/` with CGO disabled. The arm64 CLI and Go test suite have run on Ubuntu 26.04 under OrbStack. See the [interruption test](docs/behavior.md#linux-arm64-runtime-check) for recovery limits.
 
-## Documentation
+## Website
 
 GitHub Pages publishes [the site](https://furechan.github.io/dotsync/) directly from `docs/` on `main`. Edit [index.md](docs/index.md) for the landing page and [the shared Jekyll layout](docs/_layouts/default.html) for navigation. GitHub serves [docs/install.sh](docs/install.sh) unchanged at `/dotsync/install.sh`. Keep the script free of Jekyll front matter and check it with `sh -n docs/install.sh`.
 

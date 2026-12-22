@@ -42,7 +42,7 @@ dotsync --tags mac dotsync.json
 
 **Each sync describes the whole installation.** Dropping a tag can remove previously installed files. By default, dotsync asks before replacing or deleting a locally modified file. Skipping a conflict releases ownership.
 
-[See the complete example](https://github.com/furechan/dotsync#example-dotfiles-checkout) · [Read the CLI reference](design.md#cli)
+[See the complete example](https://github.com/furechan/dotsync#example-dotfiles-checkout) · [Read the CLI reference](cli.md)
 
 ## Pin a release
 
