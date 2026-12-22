@@ -1,28 +1,58 @@
 # dotsync
 
-dotsync is a proposed one-way dotfile installer. It copies files into place and tracks the copies it owns so it can clean up stale files without deleting local edits.
+dotsync deploys independent copies of regular files from a checkout to a home directory. It compares the desired tree, the ownership inventory and the actual filesystem.
 
-**Design stage.** There is no executable yet. The plan is a single Go binary using only the standard library, with JSON for both configuration and machine-local state.
+**Prototype with writes enabled.** Use `--dry-run` to preview without prompting or writing. Without it, dotsync applies the complete installation and removes obsolete owned files. Use a disposable `--home` for testing. The default is `$HOME`.
 
-The proposed CLI takes one configuration file. Untagged mappings form the base installation. Tags add extras for that run.
+## Try it
+
+Run from the repository root with Go installed. This example creates a temporary checkout and an empty home.
 
 ```sh
-dotsync --dry-run --tags mac,sops dotsync.json
+make test
+go build -o dotsync ./cmd/dotsync
+demo=$(mktemp -d)
+mkdir -p "$demo/shared/git" "$demo/home"
+printf '%s\n' '[core]' > "$demo/shared/git/.gitconfig"
+printf '%s\n' '[{"src":"shared/git"}]' > "$demo/dotsync.json"
+./dotsync --dry-run --home "$demo/home" "$demo/dotsync.json"
 ```
 
-Each mapping defaults to `"dest": "."`, so `{"src": "shared/git"}` installs the contents of `shared/git` directly under the selected home. Set `"readonly": true` on a mapping to remove write permissions from deployed files while preserving read and execute permissions.
+The preview should show one `COPY`. Apply it to the same temporary home, then verify that the next preview shows `KEEP`.
 
-Use `--home DIR` to stage relative destinations and the ownership manifest under a different home directory. Add `--json` to a dry run for a machine-readable plan.
+```sh
+./dotsync --home "$demo/home" "$demo/dotsync.json"
+./dotsync -n -v --home "$demo/home" "$demo/dotsync.json"
+```
 
-**Each run describes the whole installation.** Running `dotsync dotsync.json` without tags removes previously installed extras if they are unchanged. By default, dotsync asks about each conflict. Use `--lazy` to skip conflicts or `--force` to approve all proposed file actions, including deletion of locally edited files.
+## Conflicts and recovery
 
-**Skipping a conflict releases ownership.** The file stays on disk. If still desired next time, it conflicts as an unmanaged file. Otherwise, dotsync leaves it alone.
+- Interactive mode asks about each file conflict before any changes. Answering no skips it. End of input cancels the run before execution.
+- `--lazy` skips file conflicts. **Skipping releases ownership**, even for a previously managed file. Its contents stay untouched.
+- `--force` approves file replacements, adoptions and deletions, including deletion of locally edited obsolete files. Linked parents, insufficient directory permissions and blocked type changes still stop the run.
 
-- [Design](docs/design.md) covers mappings, tags, path identity, reconciliation and migration from GNU Stow.
-- [Acceptance tests](docs/acceptance.md) describe the behavior to verify before using dotsync on a real home directory.
+Add `--json` for the complete plan, including conflicts. Successful executions also report the result of each entry. Use `-v` to include unchanged paths in text output. Exit status is 0 on success, 1 on error or 2 for conflicts in a preview or skipped files in a sync.
 
-## First milestone
+Each successful operation updates the [SQLite inventory](cmd/dotsync/inventory.sql) under `<home>/.local/state/dotsync/state.db`. A failure stops the run and preserves earlier commits. Preview again before retrying. An interruption between a filesystem change and its database commit may leave a conflict. There is no automatic rollback or undo.
 
-Settle the [open design questions](docs/design.md#open-decisions) and agree on acceptance scenarios before building the installer. Start with a read-only planner against disposable fixtures. GNU Stow still manages the live home directory.
+## Configuration
 
-A standalone Go binary can run before Python or uv is available. Development starts on Apple Silicon macOS, with Linux arm64 and amd64 as cross-compilation targets and Orb as the first Linux test environment.
+Supply one JSON file. Relative sources resolve from its directory. Relative destinations default to `.` under the selected home. Source discovery skips symlinks. Set `"readonly": true` to remove write bits from the desired file modes.
+
+Untagged mappings form the base. Use `--tags mac,sops` or `-t mac -t sops` to add the same extras. Every invocation describes the entire installation. Omitting an extra can schedule deletion of its previously owned files. See the [example configuration](docs/design.md#base-installation-and-extras).
+
+## Safe copies
+
+dotsync stages each file in `<home>/.local/state/dotsync/tmp/` (mode `0700`). Destinations must share a filesystem with that directory. The next write run cleans up an interrupted copy. Dry runs leave it untouched. There is no staging path override or cross-filesystem fallback.
+
+## Prototype limits
+
+- Use an existing home directory. Destinations must stay within it. An empty source directory still requires its mapped destination to exist. Unknown tags and configurations with no active mappings are errors.
+- dotsync checks case sensitivity once at the selected home. It assumes the same lookup rules throughout the tree. If automatic detection is unavailable, the default is case-insensitive on macOS and case-sensitive on Linux. Use `--ignore-case=true` or `--ignore-case=false` to override detection.
+- Missing inventory means no ownership. Dry runs refuse SQLite journal or WAL sidecars. A normal run allows SQLite to recover an interrupted transaction. A home directory lock prevents overlapping dotsync writers.
+- Only empty owned directories can be removed. Pre-existing directories and the inventory infrastructure remain unmanaged. The last directory cleanup decision depends on which child deletions were approved.
+- See the [design](docs/design.md) and [acceptance scenarios](docs/acceptance.md) for the reconciliation matrix and remaining decisions.
+
+## Builds
+
+`make dist` cross-compiles standalone macOS arm64, Linux arm64 and Linux amd64 binaries in `dist/` with CGO disabled. The arm64 CLI and Go test suite have run on Ubuntu 26.04 under OrbStack. See the [interruption test](docs/acceptance.md#linux-arm64-runtime-check) for recovery limits.

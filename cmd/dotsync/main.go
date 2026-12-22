@@ -1,0 +1,162 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+func run(args []string, out, diagnostic io.Writer) int {
+	return cli(args, os.Stdin, out, diagnostic)
+}
+
+func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
+	flags := flag.NewFlagSet("dotsync", flag.ContinueOnError)
+	flags.SetOutput(diagnostic)
+	flags.Usage = func() {
+		fmt.Fprintln(diagnostic, "Usage: dotsync [options] <config>")
+		flags.PrintDefaults()
+	}
+	var dry, verbose bool
+	var lazy, force, interactive, quiet, version bool
+	for _, opt := range []struct {
+		names []string
+		ptr   *bool
+		help  string
+	}{
+		{[]string{"lazy", "l"}, &lazy, "skip conflicts and release ownership"},
+		{[]string{"force", "f"}, &force, "approve file replacements, adoptions and deletions"},
+		{[]string{"interactive", "i"}, &interactive, "ask about file conflicts (default)"},
+		{[]string{"quiet", "q"}, &quiet, "suppress normal output"},
+		{[]string{"version"}, &version, "print version"},
+	} {
+		for _, name := range opt.names {
+			flags.BoolVar(opt.ptr, name, false, opt.help)
+		}
+	}
+	var tags []string
+	for _, n := range []string{"dry-run", "n"} {
+		flags.BoolVar(&dry, n, false, "preview only")
+	}
+	for _, n := range []string{"tags", "t"} {
+		flags.Func(n, "comma-separated extras (repeatable)", func(value string) error {
+			if value == "" {
+				return errors.New("empty tag list")
+			}
+			tags = append(tags, value)
+			return nil
+		})
+	}
+	for _, n := range []string{"verbose", "v"} {
+		flags.BoolVar(&verbose, n, false, "show unchanged paths")
+	}
+	home := flags.String("home", os.Getenv("HOME"), "installation home")
+	structured := flags.Bool("json", false, "emit the complete plan as JSON")
+	fold := flags.Bool("ignore-case", false, "override automatic case detection (true or false)")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 1
+	}
+	overrideCase := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "ignore-case" {
+			overrideCase = true
+		}
+	})
+	if version {
+		fmt.Fprintln(out, "dotsync dev")
+		return 0
+	}
+	if flags.NArg() != 1 || *home == "" || (lazy && force) || (interactive && (lazy || force)) || (quiet && (verbose || *structured)) {
+		flags.Usage()
+		return 1
+	}
+	root, err := filepath.Abs(*home)
+	if err != nil {
+		fmt.Fprintln(diagnostic, err)
+		return 1
+	}
+	lock, err := lockHome(root, dry)
+	if err != nil {
+		fmt.Fprintln(diagnostic, err)
+		return 1
+	}
+	defer lock.Close()
+	if !overrideCase {
+		*fold = detectFold(int(lock.Fd()))
+	}
+	plan, err := buildPlan(root, flags.Arg(0), strings.Join(tags, ","), *fold, dry)
+	if err != nil {
+		fmt.Fprintln(diagnostic, "dotsync:", err)
+		return 1
+	}
+	if !dry {
+		if err = resolve(plan, lazy, force, input, diagnostic); err == nil {
+			err = execute(lock, plan)
+		}
+		if err != nil {
+			fmt.Fprintln(diagnostic, "dotsync:", err)
+			return 1
+		}
+	}
+	status := 0
+	for _, n := range plan {
+		if n.Result == "skipped" || (dry && n.Conflict != "") {
+			status = 2
+		}
+		if *structured || quiet {
+			continue
+		}
+		if n.Result == "skipped" {
+			fmt.Fprintf(out, "SKIP      %s  %s\n", n.Path, n.Conflict)
+		} else if dry && n.Conflict != "" {
+			fmt.Fprintf(out, "CONFLICT  %s  %s (%s)\n", n.Path, n.Conflict, n.Action)
+		} else if n.Action == "KEEP" && n.Desired.Source != n.Owned.Source {
+			fmt.Fprintf(out, "KEEP      %s  source → %s\n", n.Path, n.Desired.Source)
+		} else if verbose || n.Action != "KEEP" {
+			fmt.Fprintf(out, "%-9s %s\n", n.Action, n.Path)
+		}
+	}
+	if *structured {
+		if err = json.NewEncoder(out).Encode(plan); err != nil {
+			fmt.Fprintln(diagnostic, err)
+			return 1
+		}
+	}
+	return status
+}
+
+func buildPlan(home, config, tags string, fold, dry bool) ([]*node, error) {
+	root, err := filepath.Abs(home)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(root)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("expected home directory: %s", root)
+	}
+	config, err = filepath.Abs(config)
+	if err != nil {
+		return nil, err
+	}
+	t := tree{root, fold, map[string]*node{}}
+	if err = t.discover(config, tags); err != nil {
+		return nil, fmt.Errorf("%s: %w", config, err)
+	}
+	if err = t.load(dry); err != nil {
+		return nil, fmt.Errorf("inventory: %w", err)
+	}
+	return t.plan()
+}
