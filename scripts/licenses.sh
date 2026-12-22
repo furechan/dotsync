@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cat LICENSE
+cat LICENSE.txt
 goroot=$(go env GOROOT)
 license=$goroot/LICENSE
 if [ ! -f "$license" ]; then license=$goroot/../LICENSE; fi

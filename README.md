@@ -136,4 +136,4 @@ GitHub Pages publishes [the site](https://furechan.github.io/dotsync/) directly 
 
 ## License
 
-[MIT](LICENSE). Releases include the dependency notices in `licenses.txt`.
+[MIT](LICENSE.txt). Releases include the dependency notices in `licenses.txt`.
