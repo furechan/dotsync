@@ -36,7 +36,8 @@ const help = `Usage: dotsync install [options] [directory]
 
 Only install takes a directory and tags. Each home is bound to one checkout.
 Use either --tags or tags_file. Dropping a tag can remove files.
-Place options before paths. Relative file paths start at home. With no command, dotsync shows this help.
+Place options before paths. Relative paths start in the working directory.
+File commands must target a path inside the selected home.
 
       --diff             Preview the full install with unified diffs
   -n, --dry-run          Preview without writing or prompting

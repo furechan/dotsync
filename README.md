@@ -105,7 +105,7 @@ dotsync install
 
 `override` checks the local path against the ledger without reading configuration or tags. **The next install can replace or delete that path**, even if the source or mappings change after approval. Preview the install to verify the action. Other conflicts still stop a strict install.
 
-Other [file commands](docs/cli.md#file-commands) use the ledger without reading configuration or tags.
+All [file commands](docs/cli.md#file-commands) resolve relative paths from the current working directory. They use the ledger without reading configuration or tags.
 
 | Command | Effect |
 | --- | --- |

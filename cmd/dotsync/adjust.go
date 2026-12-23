@@ -133,11 +133,13 @@ func writeAdjustments(out io.Writer, items []approval, structured, preview bool)
 func adjustPath(home *os.File, r planRequest, path string, fold, dry bool) ([]approval, error) {
 	t := tree{home: home.Name(), fold: fold, nodes: map[string]*node{}}
 	if r.command != "list" {
-		if filepath.Clean(path) != path {
-			return nil, fmt.Errorf("expected a clean file path: %s", path)
+		if strings.HasSuffix(path, "/") || filepath.Base(path) == "." || filepath.Base(path) == ".." {
+			return nil, fmt.Errorf("expected a file path: %s", path)
 		}
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(t.home, path)
+		var err error
+		path, err = filepath.Abs(path)
+		if err != nil {
+			return nil, err
 		}
 		rel, err := filepath.Rel(t.home, path)
 		if err != nil || rel == "." || !filepath.IsLocal(rel) {

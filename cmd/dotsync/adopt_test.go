@@ -28,7 +28,7 @@ func TestAdoptReadOnly(t *testing.T) {
 	check(t, os.Remove(f.config))
 	ledger := filepath.Join(f.home, stateDir, ledgerName)
 	before := snapshot(t, ledger)
-	f.invoke(t, "", 0, "adopt", "-n", "base")
+	f.invoke(t, "", 0, "adopt", "-n", f.home+"/base")
 	checkFile(t, src, "fixed", 0755)
 	got := f.invoke(t, "", 0, "adopt", "--json", dst)
 	if !strings.Contains(got, `"action":"ADOPT"`) || !strings.Contains(got, "/src/base") {
@@ -59,7 +59,7 @@ func TestAdoptReadOnly(t *testing.T) {
 	}
 	f.invoke(t, "", 0, "diff")
 	check(t, os.Remove(dst))
-	f.invoke(t, "", 0, "restore", "base")
+	f.invoke(t, "", 0, "restore", f.home+"/base")
 	checkFile(t, dst, "local", 0444)
 }
 
@@ -89,7 +89,7 @@ func TestAdoptRequiresRealFiles(t *testing.T) {
 			if side == "destination" {
 				path = f.home + "/sub/x"
 			}
-			fail := func() { f.invoke(t, "", 1, "adopt", "--force", "sub/x") }
+			fail := func() { f.invoke(t, "", 1, "adopt", "--force", f.home+"/sub/x") }
 			check(t, os.Remove(path))
 			fail()
 			if _, err := os.Lstat(path); !os.IsNotExist(err) {
@@ -142,11 +142,11 @@ func TestRestoreContentOnly(t *testing.T) {
 func TestFastForwardUnmanaged(t *testing.T) {
 	f := setup(t)
 	put(t, f.home+"/base", "fixed")
-	f.invoke(t, "", 1, "adopt", "--force", "base")
+	f.invoke(t, "", 1, "adopt", "--force", f.home+"/base")
 	check(t, os.Chmod(f.home+"/base", 0600))
 	f.sync(t, "", 2)
 	check(t, os.Chmod(f.home+"/base", 0644))
-	f.invoke(t, "", 0, "override", "base") // no ownership yet, independent of source
+	f.invoke(t, "", 0, "override", f.home+"/base") // no ownership yet, independent of source
 	f.sync(t, "", 0)
 	if f.owned(t)["base"] != file {
 		t.Fatal("no ownership")

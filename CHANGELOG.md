@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Resolve relative file arguments to `restore`, `adopt`, `forget` and `override` from the working directory. The selected home still bounds managed paths.
+
 - Add structured `conflicts`, `source_changed` and `destination_changed` fields to JSON plans and reports. See [Resolving conflicts](docs/resolution.md) for the agent workflow.
 
 - Add `adopt` to copy local contents to the existing source recorded in the ledger. It preserves source permissions and leaves the ledger untouched. No checkout configuration or tags are loaded.

@@ -149,7 +149,16 @@ One home can use one checkout at a time. A symlink to the same directory works. 
 
 ## File commands
 
-Each command acts on one file. Absolute paths must be inside the selected home. Relative file paths start at that home. For example, `dotsync restore --home /tmp/demo .zshrc` targets `/tmp/demo/.zshrc`. File commands work from any directory without loading configuration or tags.
+Each command acts on one file. Relative paths resolve from the current working directory. The resulting path must be inside the selected home. `--home` selects the management boundary and ledger without changing the working directory. File commands work without loading configuration or tags.
+
+```sh
+cd ~/.config/git
+dotsync restore -n config
+dotsync restore -n ./config
+dotsync restore -n ~/.config/git/config
+```
+
+All three previews target the same file. To target a different home from any directory, use an absolute path such as `dotsync restore --home /tmp/demo /tmp/demo/.zshrc`. The TOML `dest` field still resolves relative to the selected home.
 
 Use `-n` for a read-only preview, `--json` for an array of actions or `--quiet` to suppress normal output. These commands do not prompt. They reject `--verbose` and conflict modes except for `adopt --force`.
 

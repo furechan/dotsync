@@ -22,7 +22,7 @@ func TestRestoreAndForget(t *testing.T) {
 	put(t, path, "edit")
 	before := snapshot(t, f.home)
 	f.invoke(t, "", 0, "restore", "-n", path)
-	f.invoke(t, "", 0, "forget", "-n", "sub/item")
+	f.invoke(t, "", 0, "forget", "-n", f.home+"/sub/item")
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal("preview wrote files")
 	}
@@ -33,18 +33,18 @@ func TestRestoreAndForget(t *testing.T) {
 		t.Fatal("bad restore")
 	}
 	check(t, os.RemoveAll(filepath.Dir(path)))
-	f.invoke(t, "", 0, "restore", "sub/item")
+	f.invoke(t, "", 0, "restore", f.home+"/sub/item")
 	if contents(t, path) != data {
 		t.Fatal("missing parent")
 	}
 	check(t, os.Remove(path))
 	f.invoke(t, "", 0, "forget", path)
-	f.invoke(t, "", 0, "forget", "base")
+	f.invoke(t, "", 0, "forget", f.home+"/base")
 	if contents(t, f.home+"/base") != "local" || f.owned(t)["base"] != missing || f.owned(t)["sub/item"] != missing {
 		t.Fatal("forget")
 	}
-	f.invoke(t, "", 1, "restore", "base")
-	f.invoke(t, "", 1, "forget", "sub")
+	f.invoke(t, "", 1, "restore", f.home+"/base")
+	f.invoke(t, "", 1, "forget", f.home+"/sub")
 }
 
 func TestRestoreSafety(t *testing.T) {
@@ -55,10 +55,10 @@ func TestRestoreSafety(t *testing.T) {
 	put(t, outside+"/item", "external")
 	check(t, os.RemoveAll(f.home+"/sub"))
 	check(t, os.Symlink(outside, f.home+"/sub"))
-	f.invoke(t, "", 1, "restore", "sub/item")
+	f.invoke(t, "", 1, "restore", f.home+"/sub/item")
 	check(t, os.Remove(f.home+"/base"))
 	check(t, os.Symlink(outside+"/item", f.home+"/base"))
-	f.invoke(t, "", 0, "restore", "base")
+	f.invoke(t, "", 0, "restore", f.home+"/base")
 	if contents(t, outside+"/item") != "external" || contents(t, f.home+"/base") != "fixed" {
 		t.Fatal("followed symlink")
 	}
@@ -68,8 +68,8 @@ func TestRestoreSafety(t *testing.T) {
 	for _, query := range []string{"UPDATE objects SET content=x'ff' WHERE kind='file'", "UPDATE objects SET content=NULL WHERE kind='file'"} {
 		_, err = db.Exec(query)
 		check(t, err)
-		f.invoke(t, "", 1, "restore", "-n", "base")
-		f.invoke(t, "", 1, "restore", "base")
+		f.invoke(t, "", 1, "restore", "-n", f.home+"/base")
+		f.invoke(t, "", 1, "restore", f.home+"/base")
 		if contents(t, f.home+"/base") != "local" {
 			t.Fatal("invalid snapshot used")
 		}
@@ -83,12 +83,12 @@ func TestOverrideWorkflow(t *testing.T) {
 	put(t, f.src+"/other", "same")
 	put(t, f.home+"/other", "different")
 	before := snapshot(t, f.home)
-	f.invoke(t, "", 0, "override", "-n", "base")
+	f.invoke(t, "", 0, "override", "-n", f.home+"/base")
 	f.invoke(t, "", 0, "override", "--list")
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal("preview wrote files")
 	}
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	f.sync(t, "", 2)
 	if contents(t, f.home+"/base") != "local" || len(f.owned(t)) != 0 {
 		t.Fatal("aborted install modified home")
@@ -99,9 +99,9 @@ func TestOverrideWorkflow(t *testing.T) {
 	if len(entries) != 2 || entries[0].Action != "OVERRIDE" || entries[1].Action != "OVERRIDE" {
 		t.Fatal(entries)
 	}
-	f.invoke(t, "", 0, "override", "--clear", "base")
+	f.invoke(t, "", 0, "override", "--clear", f.home+"/base")
 	f.sync(t, "", 2)
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	if got := f.sync(t, "", 0, "-n"); strings.Count(got, "OVERRIDE") != 2 {
 		t.Fatal(got)
 	}
@@ -112,11 +112,11 @@ func TestOverrideWorkflow(t *testing.T) {
 	if contents(t, f.home+"/base") != "fixed" || len(f.owned(t)) != 2 || f.invoke(t, "", 0, "override", "--list") != "" {
 		t.Fatal("not consumed")
 	}
-	f.invoke(t, "", 1, "override", "base")
+	f.invoke(t, "", 1, "override", f.home+"/base")
 	put(t, f.home+"/base", "local")
 	f.sync(t, "", 2)
 	check(t, os.Remove(f.src+"/base"))
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	f.invoke(t, "", 2, "uninstall")
 	f.sync(t, "", 0)
 	if _, err := os.Lstat(f.home + "/base"); !os.IsNotExist(err) {
@@ -128,27 +128,27 @@ func TestOverrideInvalidation(t *testing.T) {
 	f := setup(t)
 	f.sync(t, "", 0)
 	put(t, f.home+"/base", "local")
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	put(t, f.src+"/base", "new")
 	f.sync(t, "", 0, "-n")
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	put(t, f.home+"/base", "new local")
 	f.sync(t, "", 2)
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	check(t, os.Chmod(f.home+"/base", 0700))
 	f.sync(t, "", 2)
-	f.invoke(t, "", 0, "override", "base")
-	f.invoke(t, "", 0, "restore", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
+	f.invoke(t, "", 0, "restore", f.home+"/base")
 	if f.invoke(t, "", 0, "override", "--list") != "" {
 		t.Fatal("restore retained override")
 	}
 	check(t, os.Remove(f.home+"/base"))
 	check(t, os.Symlink("a", f.home+"/base"))
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	check(t, os.Remove(f.home+"/base"))
 	check(t, os.Symlink("b", f.home+"/base"))
 	f.sync(t, "", 2)
-	f.invoke(t, "", 0, "forget", "base")
+	f.invoke(t, "", 0, "forget", f.home+"/base")
 	if f.invoke(t, "", 0, "override", "--list") != "" {
 		t.Fatal("forget retained override")
 	}
@@ -156,6 +156,7 @@ func TestOverrideInvalidation(t *testing.T) {
 
 func TestAdjustValidation(t *testing.T) {
 	f := setup(t)
+	t.Chdir(f.home)
 	put(t, f.src+"/dir/child", "data")
 	check(t, os.Symlink(t.TempDir(), f.home+"/dir"))
 	for _, args := range [][]string{
@@ -173,7 +174,7 @@ func TestOverridePartialExecution(t *testing.T) {
 	f.sync(t, "", 0)
 	for _, name := range []string{"base", "second"} {
 		put(t, f.home+"/"+name, "edit")
-		f.invoke(t, "", 0, "override", name)
+		f.invoke(t, "", 0, "override", f.home+"/"+name)
 	}
 	db, err := sql.Open("sqlite", filepath.Join(f.home, stateDir, ledgerName))
 	check(t, err)
@@ -193,11 +194,11 @@ func TestVersionTwoOverride(t *testing.T) {
 	put(t, f.home+"/base", "local")
 	before := snapshot(t, f.home)
 	f.invoke(t, "", 0, "override", "--list")
-	f.invoke(t, "", 0, "override", "-n", "base")
+	f.invoke(t, "", 0, "override", "-n", f.home+"/base")
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal("read migrated schema")
 	}
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	f.sync(t, "", 0)
 	if contents(t, f.home+"/base") != "fixed" {
 		t.Fatal("migration lost override")
@@ -210,7 +211,7 @@ func TestOverrideWithoutCheckout(t *testing.T) {
 	put(t, f.home+"/base", "local")
 	check(t, os.RemoveAll(filepath.Dir(f.config)))
 	t.Chdir(t.TempDir())
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	if contents(t, f.home+"/base") != "local" {
 		t.Fatal("override changed destination")
 	}
@@ -222,7 +223,7 @@ func TestOverrideWithoutCheckout(t *testing.T) {
 		t.Fatal("override depended on source or tags")
 	}
 	put(t, f.home+"/base", "edited")
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	check(t, os.Remove(f.src+"/base"))
 	if got := f.sync(t, "", 0, "--tags", "new", "-n"); !strings.Contains(got, "(DELETE)") {
 		t.Fatal(got)
@@ -242,9 +243,53 @@ func TestOverrideOldDevelopmentLedger(t *testing.T) {
 	check(t, err)
 	check(t, db.Close())
 	put(t, f.home+"/base", "local")
-	f.invoke(t, "", 0, "override", "base")
+	f.invoke(t, "", 0, "override", f.home+"/base")
 	f.sync(t, "", 0)
 	if contents(t, f.home+"/base") != "fixed" {
 		t.Fatal("override failed")
 	}
+}
+
+func TestFileCommandsUseWorkingDirectory(t *testing.T) {
+	f := setup(t)
+	put(t, f.src+"/nested/base", "nested")
+	f.sync(t, "", 0)
+	put(t, f.home+"/base", "root edit")
+	put(t, f.home+"/nested/base", "nested edit")
+	t.Chdir(f.home + "/nested")
+	f.invoke(t, "", 0, "override", "base")
+	if got := f.invoke(t, "", 0, "override", "--list"); !strings.Contains(got, f.home+"/nested/base") {
+		t.Fatal(got)
+	}
+	f.invoke(t, "", 0, "override", "--clear", "./base")
+	f.invoke(t, "", 0, "restore", "./base")
+	checkFile(t, f.home+"/nested/base", "nested", 0644)
+	put(t, f.home+"/nested/base", "new contents")
+	f.invoke(t, "", 0, "adopt", "base")
+	checkFile(t, f.src+"/nested/base", "new contents", 0644)
+	checkFile(t, f.src+"/base", "fixed", 0644)
+	checkFile(t, f.home+"/base", "root edit", 0644)
+	f.invoke(t, "", 0, "forget", "base")
+	if got := f.owned(t); got["nested/base"] != missing || got["base"] != file {
+		t.Fatal(got)
+	}
+	f.invoke(t, "", 0, "restore", "../base")
+	checkFile(t, f.home+"/base", "fixed", 0644)
+}
+
+func TestFileCommandsOutsideHome(t *testing.T) {
+	f := setup(t)
+	f.sync(t, "", 0)
+	put(t, f.home+"/base", "local")
+	outside := t.TempDir()
+	put(t, outside+"/base", "outside")
+	t.Chdir(outside)
+	for _, cmd := range []string{"restore", "adopt", "forget", "override"} {
+		f.invoke(t, "", 1, cmd, "base")
+		f.invoke(t, "", 1, cmd, outside+"/base")
+	}
+	checkFile(t, f.home+"/base", "local", 0644)
+	checkFile(t, outside+"/base", "outside", 0644)
+	f.invoke(t, "", 0, "restore", f.home+"/base")
+	checkFile(t, f.home+"/base", "fixed", 0644)
 }
