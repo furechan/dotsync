@@ -41,7 +41,8 @@ dotsync install ~/dotfiles
 | `--strict` | Stop before writing if the plan contains any conflict (default). |
 | `-i, --interactive` | Ask about each file conflict. |
 | `-l, --lazy` | Skip conflicts without changing the files. |
-| `-f, --force` | Approve file actions, including deletion of locally edited files. |
+| `-f, --force` | Approve resolvable conflicts during install or uninstall, including deletions. With `adopt`, allow overwriting divergent source contents. |
+| `--mode`, `--content` | With `restore`, restore just the deployed permissions or just the deployed bytes. Choose one or omit both for a full restore. |
 | `--json` | Print the complete plan and any results as JSON. |
 | `-v, --verbose` | Include unchanged paths in text output. |
 | `-q, --quiet` | Suppress normal output. Prompts and errors remain visible. |
@@ -219,7 +220,7 @@ For [automated diagnosis](resolution.md), check entries with a nonempty `conflic
 
 If resolution stops the plan, all entries have `result` set to `aborted`. This includes unaffected paths. If execution fails on a path, that entry has `result` set to `failed` and an `error` message. Earlier operations can already have taken effect. Errors before a plan exists, such as invalid TOML, are reported on stderr without a JSON plan.
 
-On exit code `0` or `2`, stdout contains a JSON array including unchanged paths. The local reports list only ledger entries and leave `desired` empty. Reports can include `detail` for a human-readable explanation and `diff` for unified text changes.
+For deployment plans and reports, exit code `0` or `2` comes with a JSON array on stdout including unchanged paths. The local reports list only ledger entries and leave `desired` empty. Reports can include `detail` for a human-readable explanation and `diff` for unified text changes.
 
 | Field | Meaning |
 | --- | --- |

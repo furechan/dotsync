@@ -89,10 +89,15 @@ On Orb, put `orb` in `dotsync.tags` and run `dotsync install` for Git, Zsh and O
 
 ## Resolve one file
 
-Run these commands from the checkout to review a conflict and allow the proposed action for one path.
+Suppose you edited the installed `~/.zshenv` and want the checkout version back. From the checkout, inspect the proposed change first.
 
 ```sh
 dotsync install --diff
+```
+
+If the preview shows a `REPLACE` conflict for `~/.zshenv` and you want to discard its local edits, approve just that path. Skip this step on a clean install.
+
+```sh
 dotsync override ~/.zshenv
 dotsync install -n
 dotsync install
@@ -112,7 +117,7 @@ Other [file commands](docs/cli.md#file-commands) use the ledger without reading 
 
 **Only `adopt` writes to the source.** Preview the recorded path with `dotsync adopt -n ~/.zshenv`. Review the change in Git and run `dotsync install` to update the ledger.
 
-When a regular file already matches both desired contents and permissions, install reports `FAST-FORWARD` and records it without rewriting it. This includes unmanaged files, which then become eligible for cleanup and uninstall.
+When a regular file matches both desired contents and permissions but the ledger entry is missing or out of date, install reports `FAST-FORWARD` and records it without rewriting it. A fully synchronized file reports `KEEP` in verbose mode. This includes unmanaged files, which then become eligible for cleanup and uninstall.
 
 ## Try it in a disposable home
 
