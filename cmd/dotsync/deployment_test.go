@@ -93,7 +93,7 @@ func TestSourceBinding(t *testing.T) {
 	other.sync(t, "", 1, "--force")
 	other.sync(t, "", 1, "--dry-run")
 	other.sync(t, "", 1, "--diff")
-	f.invoke(t, "", 1, "uninstall")
+	f.invoke(t, "", 2, "uninstall")
 	other.sync(t, "", 1, "--force")
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal("changed home during refused switch")
@@ -193,7 +193,7 @@ func TestSkipKeepsDeployedSnapshot(t *testing.T) {
 	put(t, f.home+"/other", "unmanaged")
 	put(t, f.src+"/other", "new")
 	f.sync(t, "", 2, "--lazy")
-	f.sync(t, "n\nn\n", 2)
+	f.sync(t, "n\nn\n", 2, "--interactive")
 	if got := f.owned(t); got["base"] != file || got["other"] != missing {
 		t.Fatal(got)
 	}

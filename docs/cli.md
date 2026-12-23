@@ -32,7 +32,8 @@ dotsync install ~/dotfiles
 | `-t, --tags LIST` | Select tags when the config omits `tags_file`. `-t mac -t sops` equals `--tags mac,sops`. |
 | `--home DIR` | Use an existing directory for files and ownership records. Defaults to `$HOME`. |
 | `--ignore-case=BOOL` | Override case detection for the whole home with `true` or `false`. |
-| `-i, --interactive` | Ask about each file conflict (default). |
+| `--strict` | Stop before writing if the plan contains any conflict (default). |
+| `-i, --interactive` | Ask about each file conflict. |
 | `-l, --lazy` | Skip conflicts without changing the files. |
 | `-f, --force` | Approve file actions, including deletion of locally edited files. |
 | `--json` | Print the complete plan and any results as JSON. |
@@ -41,7 +42,7 @@ dotsync install ~/dotfiles
 | `--version` | Print the version. |
 | `-h, --help` | Show help. |
 
-The three conflict modes are mutually exclusive. `--quiet` is incompatible with `--verbose` and `--json`.
+The four conflict modes are mutually exclusive. `--quiet` is incompatible with `--verbose` and `--json`.
 
 ## Read-only reports
 
@@ -70,7 +71,7 @@ dotsync uninstall
 
 This targets **every path in the selected home’s ownership ledger**, across all tags. Use the same `--home DIR` for both commands to target another installation. Passing a directory or `--tags` is an error. The source checkout can be gone.
 
-Dotsync deletes unchanged managed files and removes directories it created only when empty. It preserves unrelated files. By default it asks before deleting edited files. Declining or using `--lazy` leaves edited files in place and releases ownership. **`--force` approves deletion of local edits.** The same [conflict rules](#conflict-modes), output flags and exit codes apply as for sync.
+Dotsync deletes unchanged managed files and removes directories it created only when empty. It preserves unrelated files. By default any edited file stops the entire uninstall before deletion. Declining or using `--lazy` leaves edited files in place and releases ownership. **`--force` approves deletion of local edits.** The same [conflict rules](#conflict-modes), output flags and exit codes apply as for sync.
 
 The dotsync executable and ledger infrastructure remain in place. Uninstall clears the source binding once no owned paths remain. Skipped edits stay on disk and lose ownership. A failed uninstall that leaves owned paths retains the binding.
 
@@ -141,6 +142,10 @@ One home can use one checkout at a time. A symlink to the same directory works. 
 
 ## Conflict modes
 
+Both install and uninstall default to `--strict`. They never prompt in this mode. A conflict stops the entire plan before any writes, including unrelated changes. Text diagnostics list the paths, reasons and proposed actions on stderr. Use `--interactive` to review individual conflicts.
+
+All modes stop on blocking conflicts. An execution error can occur after some changes have been applied. There is no automatic rollback.
+
 Interactive mode collects answers before writing. Answer `y` to approve or press Enter to skip. End of input cancels the run.
 
 Skipping an update preserves the previous ownership record and snapshot. Skipping adoption leaves the file unmanaged. Skipping deletion releases ownership. With `--force`, dotsync can adopt an identical file, replace a differing one or delete an obsolete one. [Some conflicts block every mode](behavior.md#what-stops-a-sync).
@@ -151,7 +156,11 @@ Skipping an update preserves the previous ownership record and snapshot. Skippin
 dotsync install --dry-run --json
 ```
 
-Use both flags for a noninteractive preview. `--json` alone can prompt and apply changes. Prompts and errors go to stderr.
+Use both flags for a read-only preview. `--json` alone can apply changes. Prompts and errors go to stderr. Capture both streams separately.
+
+For automated diagnosis, read every entry with a nonempty `conflict`. Compare `actual` with `owned` to identify local edits and with `desired` to understand the proposed operation. Use `dotsync diff --json` for local content changes or `dotsync install --diff --json` for incoming changes. These diffs can include sensitive file contents.
+
+If resolution stops the plan, all entries have `result` set to `aborted`. This includes unaffected paths. If execution fails on a path, that entry has `result` set to `failed` and an `error` message. Earlier operations can already have taken effect. Errors before a plan exists, such as invalid TOML, are reported on stderr without a JSON plan.
 
 On exit code `0` or `2`, stdout contains a JSON array including unchanged paths. The local reports list only ledger entries and leave `desired` empty. Reports can include `detail` for a human-readable explanation and `diff` for unified text changes.
 
@@ -163,15 +172,16 @@ On exit code `0` or `2`, stdout contains a JSON array including unchanged paths.
 | `detail` | Explanation of a reported difference, when available |
 | `diff` | Unified text changes for a file, when available |
 | `conflict` | Reason for a conflict, when present |
-| `result` | After execution, `ok` or `skipped`. Parents created during ledger setup report `unmanaged`. |
+| `result` | `aborted`, `ok`, `skipped`, `failed` or `unmanaged` for parents created during ledger setup. Absent for previews and pending operations. |
+| `error` | Execution error for a failed path, when available. |
 
 ## Exit status
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Clean report, conflict-free preview or completed operation without skips |
-| `1` | Error or canceled prompt |
-| `2` | Report differences, preview conflicts or skipped files |
+| `1` | Blocking conflict, error or canceled prompt |
+| `2` | Report differences, preview conflicts, strict refusal of resolvable conflicts or skipped files |
 
 ## Recovery
 

@@ -1,6 +1,6 @@
 # dotsync
 
-Copy dotfiles from a checkout into your home directory. Each installed file is independent, so editing it leaves the checkout untouched. dotsync tracks the files it installs and asks before overwriting local edits.
+Copy dotfiles from a checkout into your home directory. Each installed file is independent, so editing it leaves the checkout untouched. dotsync tracks the files it installs and stops before writing if it detects a conflict.
 
 ## Install
 
@@ -83,6 +83,8 @@ Review the preview, especially deletions. To install Git, Zsh, Mac’s read-only
 dotsync install
 ```
 
+**Strict mode is the default.** A planning conflict stops the whole install and prints the conflicting paths. Review changes with `dotsync install --diff` or use `dotsync install --interactive` to decide file by file. For automation, see [JSON diagnostics](docs/cli.md#json-output).
+
 On Orb, put `orb` in `dotsync.tags` and run `dotsync install` for Git, Zsh and Orb’s AWS config. Choose only one of `mac` and `orb` because both supply `~/.aws/config`.
 
 ## Try it in a disposable home
@@ -116,7 +118,7 @@ dotsync uninstall --home "$demo" --dry-run
 dotsync uninstall --home "$demo"
 ```
 
-Uninstall before switching to a different source directory. Without `--home`, this targets **all files dotsync manages in your own home**. Uninstall reads the ownership ledger and needs no checkout, config or tags. It asks before deleting local edits. See [uninstall options](docs/cli.md#uninstall).
+Uninstall before switching to a different source directory. Without `--home`, this targets **all files dotsync manages in your own home**. Uninstall reads the ownership ledger and needs no checkout, config or tags. It stops on local edits by default. Use `--interactive` to review deletions individually. See [uninstall options](docs/cli.md#uninstall).
 
 ## Documentation
 

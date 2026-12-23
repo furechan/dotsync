@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -96,11 +97,11 @@ func TestConflictChoices(t *testing.T) {
 	put(t, f.home+"/a", "same")
 	put(t, f.src+"/safe", "new")
 	before := snapshot(t, f.home)
-	f.sync(t, "y\n", 1)
+	f.sync(t, "y\n", 1, "--interactive")
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal("writes before all prompts resolved")
 	}
-	f.sync(t, "yes\ny\nn\n", 2)
+	f.sync(t, "yes\ny\nn\n", 2, "--interactive")
 	if got := f.owned(t); got["gone"] != missing || got["a"] != file || got["safe"] != file || contents(t, f.home+"/edited") != "repo" || contents(t, f.home+"/gone") != "local" {
 		t.Fatal(got)
 	}
@@ -203,7 +204,11 @@ func TestLedgerFailure(t *testing.T) {
 		check(t, err)
 	})
 	put(t, f.src+"/later", "later")
-	f.sync(t, "", 1)
+	var plan []*node
+	check(t, json.Unmarshal([]byte(f.sync(t, "", 1, "--json")), &plan))
+	if len(plan) != 2 || plan[0].Result != "failed" || !strings.Contains(plan[0].Error, "test failure") || plan[1].Result != "" {
+		t.Fatal(plan)
+	}
 	if contents(t, f.home+"/base") != "fixed" || len(f.owned(t)) != 0 {
 		t.Fatal("expected unrecorded file")
 	}
@@ -413,7 +418,7 @@ func TestApprovedCleanupPreflight(t *testing.T) {
 	check(t, os.Chmod(f.home+"/p", 0555))
 	defer os.Chmod(f.home+"/p", 0755)
 	before := snapshot(t, f.home)
-	f.sync(t, "y\n", 1)
+	f.sync(t, "y\n", 1, "--interactive")
 	if !reflect.DeepEqual(snapshot(t, f.home), before) {
 		t.Fatal("partial writes after approving cleanup")
 	}
@@ -444,5 +449,53 @@ func TestNewChildDuringCleanup(t *testing.T) {
 	}
 	if got := f.owned(t); !reflect.DeepEqual(got, map[string]kind{"base": file}) {
 		t.Fatal(got)
+	}
+}
+
+func TestStrictDiagnostics(t *testing.T) {
+	f := setup(t)
+	put(t, f.home+"/base", "fixed")
+	put(t, f.src+"/second", "desired")
+	put(t, f.home+"/second", "local")
+	put(t, f.src+"/safe", "new")
+	before := snapshot(t, f.home)
+	var out, diag bytes.Buffer
+	args := []string{"install", "--home", f.home, filepath.Dir(f.config)}
+	input := strings.NewReader("yes\nyes\n")
+	if code := cli(args, input, &out, &diag); code != 2 || input.Len() != 8 || out.Len() != 0 {
+		t.Fatal(code, out.String(), diag.String())
+	}
+	for _, part := range []string{"/base", "/second", "unmanaged file", "ADOPT", "REPLACE", "No changes applied"} {
+		if !strings.Contains(diag.String(), part) {
+			t.Fatal(diag.String())
+		}
+	}
+	var plan []*node
+	check(t, json.Unmarshal([]byte(f.sync(t, "", 2, "--strict", "--json")), &plan))
+	if len(plan) != 3 || plan[0].Conflict == "" || plan[1].Action != "COPY" || plan[2].Conflict == "" {
+		t.Fatal(plan)
+	}
+	for _, n := range plan {
+		if n.Result != "aborted" {
+			t.Fatal(n)
+		}
+	}
+	for _, mode := range []string{"--lazy", "--force", "--interactive", "--diff"} {
+		f.sync(t, "", 1, "--strict", mode)
+	}
+	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
+		t.Fatal("strict changed home")
+	}
+}
+
+func TestBlockedPlanDiagnostics(t *testing.T) {
+	f := setup(t)
+	put(t, f.home+"/base", "local")
+	put(t, f.src+"/dir/child", "new")
+	check(t, os.Symlink(t.TempDir(), f.home+"/dir"))
+	var plan []*node
+	check(t, json.Unmarshal([]byte(f.sync(t, "", 1, "--force", "--json")), &plan))
+	if len(plan) != 3 || plan[0].Conflict == "" || plan[1].Action != "BLOCK" || plan[2].Action != "BLOCK" || contents(t, f.home+"/base") != "local" {
+		t.Fatal(plan)
 	}
 }

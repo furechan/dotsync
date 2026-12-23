@@ -14,13 +14,20 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var errStrict = errors.New("planning conflicts detected in strict mode")
+
 // Resolve every choice before starting a write. A blocked parent or an
 // unsupported type change cannot be fixed by approving a file replacement.
-func resolve(plan []*node, lazy, force bool, input io.Reader, diag io.Writer) error {
+func resolve(plan []*node, strict, lazy, force bool, input io.Reader, diag io.Writer) error {
+	conflicts := false
 	for _, n := range plan {
 		if n.Action == "BLOCK" || n.Action == "CONFLICT" {
-			return fmt.Errorf("%s: %s (resolve before syncing)", n.Path, n.Conflict)
+			return errors.New("resolve blocking conflicts before syncing")
 		}
+		conflicts = conflicts || n.Conflict != ""
+	}
+	if strict && conflicts {
+		return errStrict
 	}
 	reader := bufio.NewReader(input)
 	for _, n := range plan {
@@ -350,6 +357,8 @@ func execute(home *os.File, plan []*node, request planRequest) (err error) {
 			continue
 		}
 		if err = apply(home, db, staging, n); err != nil {
+			n.Result = "failed"
+			n.Error = err.Error()
 			return fmt.Errorf("%s: %w", n.Path, err)
 		}
 		if n.Result == "" {

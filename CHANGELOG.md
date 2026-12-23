@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Breaking CLI change.** Install and uninstall now default to `--strict`. Planning conflicts stop the run before writes. Use `--interactive` to retain prompts.
+- Report all conflicts in a completed plan. JSON includes aborted plans and per-path execution failures. Linked parents now appear as blocked paths in previews (exit 2).
+
 - Reject destinations inside the checkout or an active source directory even with `--force`. Protect the recorded checkout during uninstall.
 - Keep the last deployed snapshot when skipping an update so `status` and `diff` still show local edits. Skipped deletions still release ownership.
 - Add top-level `exclude` patterns for files and directories across mappings. Previously installed files that become excluded follow normal cleanup rules.

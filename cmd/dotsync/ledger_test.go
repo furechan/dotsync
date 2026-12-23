@@ -23,7 +23,7 @@ func TestLegacyLedger(t *testing.T) {
 		}
 	}
 	put(t, f.home+"/base", "local edit")
-	f.sync(t, "", 1) // EOF cancels before migration.
+	f.sync(t, "", 1, "--interactive") // EOF cancels before migration.
 	if _, err = os.Stat(legacy); err != nil {
 		t.Fatal(err)
 	}

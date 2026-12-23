@@ -59,7 +59,7 @@ func TestUninstallConflicts(t *testing.T) {
 			put(t, f.home+"/base", "edited")
 			before := snapshot(t, f.home)
 			f.invoke(t, "", 2, "uninstall", "--dry-run")
-			f.invoke(t, "", 1, "uninstall")
+			f.invoke(t, "", 2, "uninstall")
 			if !reflect.DeepEqual(before, snapshot(t, f.home)) {
 				t.Fatal("preview or canceled prompt changed home")
 			}

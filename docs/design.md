@@ -70,4 +70,4 @@ Before publishing a copy, dotsync verifies its digest, sets permissions and flus
 
 Each completed operation survives a later failure. A type conversion commits removal before creation, so an interruption can leave the path missing. The next write run clears a leftover regular file at `tmp/pending`. A preview leaves it untouched.
 
-The filesystem change and SQLite commit are separate. A crash between them can leave an unrecorded file. Matching contents alone cannot prove ownership, so a retry may ask to adopt it. A replacement overwrites the previous snapshot and a deletion removes its record. There is no version history or automatic rollback.
+The filesystem change and SQLite commit are separate. A crash between them can leave an unrecorded file. Matching contents alone cannot prove ownership, so a retry may report an adoption conflict. A replacement overwrites the previous snapshot and a deletion removes its record. There is no version history or automatic rollback.

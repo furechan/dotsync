@@ -31,7 +31,8 @@ Place options before the directory. With no command, dotsync shows this help.
   -n, --dry-run          Preview without writing or prompting
       --home DIR         Use DIR for files and state (default $HOME)
   -t, --tags LIST        Select comma-separated tags (repeatable)
-  -i, --interactive      Ask about conflicts before applying changes (default)
+      --strict           Stop before writing on any planning conflict (default)
+  -i, --interactive      Ask about conflicts before applying changes
   -l, --lazy             Skip conflicts without changing files
   -f, --force            Approve file replacement, adoption and deletion
       --ignore-case=BOOL Override filesystem case detection
@@ -41,7 +42,7 @@ Place options before the directory. With no command, dotsync shows this help.
       --version          Print version
   -h, --help             Show this help
 
-Exit status: 0 success, 1 error, 2 differences, preview conflicts or skipped files.
+Exit status: 0 success, 1 error, 2 differences, planning conflicts or skipped files.
 `
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -72,15 +73,16 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		fmt.Fprint(diagnostic, help)
 	}
 	var dry, verbose bool
-	var lazy, force, interactive, quiet bool
+	var strict, lazy, force, interactive, quiet bool
 	for _, opt := range []struct {
 		names []string
 		ptr   *bool
 		help  string
 	}{
+		{[]string{"strict"}, &strict, "stop on planning conflicts (default)"},
 		{[]string{"lazy", "l"}, &lazy, "skip conflicts without changing files"},
 		{[]string{"force", "f"}, &force, "approve file replacements, adoptions and deletions"},
-		{[]string{"interactive", "i"}, &interactive, "ask about file conflicts (default)"},
+		{[]string{"interactive", "i"}, &interactive, "ask about file conflicts"},
 		{[]string{"quiet", "q"}, &quiet, "suppress normal output"},
 	} {
 		for _, name := range opt.names {
@@ -123,7 +125,17 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		}
 	})
 	report := command == "status" || command == "diff" || installDiff
-	if report && (interactive || lazy || force) {
+	modes := 0
+	for _, enabled := range []bool{strict, interactive, lazy, force} {
+		if enabled {
+			modes++
+		}
+	}
+	if modes > 1 {
+		fmt.Fprintln(diagnostic, "dotsync: choose only one of --strict, --interactive, --lazy or --force")
+		return 1
+	}
+	if report && modes > 0 {
 		fmt.Fprintln(diagnostic, "dotsync: read-only reports do not accept conflict modes")
 		return 1
 	}
@@ -132,7 +144,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		fmt.Fprintf(diagnostic, "dotsync: %s does not accept a directory or tags\n", command)
 		return 1
 	}
-	if flags.NArg() > 1 || (flags.NArg() == 1 && flags.Arg(0) == "") || *home == "" || (lazy && force) || (interactive && (lazy || force)) || (quiet && (verbose || *structured)) {
+	if flags.NArg() > 1 || (flags.NArg() == 1 && flags.Arg(0) == "") || *home == "" || (quiet && (verbose || *structured)) {
 		flags.Usage()
 		return 1
 	}
@@ -166,12 +178,24 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		return code
 	}
 	if !dry {
-		if err = resolve(plan, lazy, force, input, diagnostic); err == nil {
-			err = execute(lock, plan, request)
+		strict = modes == 0 || strict
+		if err = resolve(plan, strict, lazy, force, input, diagnostic); err != nil {
+			code := 1
+			if errors.Is(err, errStrict) {
+				code = 2
+			}
+			for _, n := range plan {
+				n.Result = "aborted"
+				if !*structured && n.Conflict != "" {
+					fmt.Fprintf(diagnostic, "CONFLICT  %s  %s (%s)\n", n.Path, n.Conflict, n.Action)
+				}
+			}
+			fmt.Fprintf(diagnostic, "dotsync: %v. No changes applied.\n", err)
+			return failureReport(plan, *structured, out, diagnostic, code)
 		}
-		if err != nil {
-			fmt.Fprintln(diagnostic, "dotsync:", err)
-			return 1
+		if err = execute(lock, plan, request); err != nil {
+			fmt.Fprintln(diagnostic, "dotsync: execution failed:", err)
+			return failureReport(plan, *structured, out, diagnostic, 1)
 		}
 	}
 	status := 0
@@ -224,6 +248,17 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		}
 	}
 	return status
+}
+
+// Keep stdout machine-readable even when a complete plan cannot be applied.
+func failureReport(plan []*node, structured bool, out, diagnostic io.Writer, code int) int {
+	if structured {
+		if err := json.NewEncoder(out).Encode(plan); err != nil {
+			fmt.Fprintln(diagnostic, err)
+			return 1
+		}
+	}
+	return code
 }
 
 type planRequest struct {

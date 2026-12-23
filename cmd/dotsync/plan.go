@@ -26,6 +26,7 @@ type node struct {
 	pendingDeletes []*node // Child removals awaiting conflict resolution.
 	recordPath     string  // Original spelling of the SQLite primary key.
 	Result         string  `json:"result,omitempty"`
+	Error          string  `json:"error,omitempty"`
 }
 
 type tree struct {
@@ -203,10 +204,11 @@ func (t *tree) inspectNodes() ([]*node, error) {
 		if err != nil {
 			return nil, err
 		}
-		if n.parent && actual.Kind == link {
-			return nil, fmt.Errorf("symlink blocks parent directory %s", n.Path)
-		}
 		n.Actual = actual
+		if n.parent && actual.Kind == link {
+			n.decision = decision{"BLOCK", "symlink blocks parent directory"}
+			continue
+		}
 		if n.parent && actual.Kind == dir {
 			if err := checkAccess(n.Path, unix.X_OK, "search"); err != nil {
 				if !denied(err) {

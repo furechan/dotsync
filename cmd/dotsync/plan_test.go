@@ -97,7 +97,7 @@ func TestPreview(t *testing.T) {
 		t.Fatal(n)
 	}
 	check(t, os.Symlink(root, home+"/a"))
-	preview(t, home, config, 1, "-t", "mac")
+	preview(t, home, config, 2, "-t", "mac")
 }
 
 func TestDestinationLinks(t *testing.T) {
@@ -156,7 +156,7 @@ func TestCleanup(t *testing.T) {
 	}
 	check(t, os.Rename(home+"/old", home+"/moved"))
 	check(t, os.Symlink("moved", home+"/old"))
-	preview(t, home, root+"/dotsync.toml", 1)
+	preview(t, home, root+"/dotsync.toml", 2)
 }
 
 func TestValidation(t *testing.T) {
