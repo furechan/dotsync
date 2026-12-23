@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rename the release asset `licenses.txt` to `THIRD-PARTY-NOTICES.txt`. The contents are unchanged.
+
 - Use either `tags_file` or `--tags` for an installation. Combining them now fails before planning, even if the file is empty. Multiple command-line tag lists still combine.
 
 ## v0.4.0

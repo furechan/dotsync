@@ -127,4 +127,4 @@ Run `make test` for tests, `make build` for a local binary or `make dist` for al
 
 ## License
 
-[MIT](LICENSE.txt). Releases include dependency notices in `licenses.txt`.
+dotsync uses the [MIT License](LICENSE.txt). Release packages include dependency notices in `THIRD-PARTY-NOTICES.txt`.

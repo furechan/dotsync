@@ -18,5 +18,5 @@ dist:
 		echo "Building $$target"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o dist/dotsync-$$os-$$arch ./cmd/dotsync; \
 	done
-	CGO_ENABLED=0 sh scripts/licenses.sh > dist/licenses.txt
-	cd ./dist && shasum -a 256 $(ARTIFACTS) licenses.txt > checksums.txt
+	CGO_ENABLED=0 sh scripts/licenses.sh > dist/THIRD-PARTY-NOTICES.txt
+	cd ./dist && shasum -a 256 $(ARTIFACTS) THIRD-PARTY-NOTICES.txt > checksums.txt
