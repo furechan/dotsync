@@ -75,6 +75,17 @@ dotsync --home "$demo" --tags mac,sops dotsync.json
 dotsync --home "$demo" --tags mac,sops --dry-run --verbose dotsync.json
 ```
 
+## Check for changes
+
+The development build includes two [read-only reports](docs/cli.md#read-only-reports). Check `dotsync --help` for availability.
+
+```sh
+dotsync --status
+dotsync --diff --tags mac,sops dotsync.json
+```
+
+Use `--status` to find local edits since the last sync, even without the checkout. Use `--diff` with your usual config and tags to see the proposed changes line by line. After a pull, status can be clean while diff shows incoming updates. Both commands return 2 for differences, 0 for a clean report and 1 for errors.
+
 ## Remove managed files
 
 The `--uninstall` flag requires dotsync v0.2.0 or later.

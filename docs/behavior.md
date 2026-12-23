@@ -7,6 +7,17 @@ title: Behavior · dotsync
 
 Run `dotsync --dry-run --verbose dotsync.json` to see every decision, including unchanged paths. Add the same tags and `--home` you plan to use for the sync.
 
+## Choosing a report
+
+In the development build, [`--status` and `--diff`](cli.md#read-only-reports) answer different questions.
+
+| Change since sync | Status | Diff with the same mappings |
+| --- | --- | --- |
+| Only the source changed | Clean | Replacement with incoming edits |
+| Only the installed file changed | Modified | Conflict with the proposed replacement |
+| An installed file disappeared | Missing | Copy from the source |
+| A file was removed from the source tree | Clean | Delete the still-managed copy |
+
 ## Reconciliation matrix
 
 dotsync compares each destination with the requested installation and its last ownership record. For files, a match requires **both contents and permissions**.

@@ -14,10 +14,14 @@ import (
 var buildVersion = "dev"
 
 const help = `Usage: dotsync [options] <config>
+       dotsync --status [options]
+       dotsync --diff [options] <config>
        dotsync --uninstall [options]
 
 Sync all selected mappings. Omitting an extra can remove its owned files.
 
+      --status           Compare managed paths to the ledger (no config or tags)
+      --diff             Show changes from installed files to selected sources
       --uninstall        Remove all managed files in this home (no config or tags)
   -n, --dry-run          Preview without writing or prompting
       --home DIR         Use DIR for files and state (default $HOME)
@@ -32,7 +36,7 @@ Sync all selected mappings. Omitting an extra can remove its owned files.
       --version          Print version
   -h, --help             Show this help
 
-Exit status: 0 success, 1 error, 2 preview conflicts or skipped files.
+Exit status: 0 success, 1 error, 2 differences, preview conflicts or skipped files.
 `
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -80,6 +84,8 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	for _, n := range []string{"verbose", "v"} {
 		flags.BoolVar(&verbose, n, false, "show unchanged paths")
 	}
+	statusOnly := flags.Bool("status", false, "compare home to ledger")
+	showDiff := flags.Bool("diff", false, "compare home to selected sources")
 	uninstall := flags.Bool("uninstall", false, "remove all managed files")
 	home := flags.String("home", os.Getenv("HOME"), "installation home")
 	structured := flags.Bool("json", false, "emit the complete plan as JSON")
@@ -100,11 +106,20 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		fmt.Fprintln(out, "dotsync", buildVersion)
 		return 0
 	}
-	if *uninstall && (flags.NArg() != 0 || len(tags) != 0) {
-		fmt.Fprintln(diagnostic, "dotsync: --uninstall cannot be combined with a config or --tags")
+	report := *statusOnly || *showDiff
+	if report {
+		if (*statusOnly && *showDiff) || *uninstall || interactive || lazy || force {
+			fmt.Fprintln(diagnostic, "dotsync: use --status or --diff alone without --uninstall or conflict modes")
+			return 1
+		}
+		dry = true
+	}
+	withoutConfig := *uninstall || *statusOnly
+	if withoutConfig && (flags.NArg() != 0 || len(tags) != 0) {
+		fmt.Fprintln(diagnostic, "dotsync: --status and --uninstall cannot be combined with a config or --tags")
 		return 1
 	}
-	if (!*uninstall && flags.NArg() != 1) || *home == "" || (lazy && force) || (interactive && (lazy || force)) || (quiet && (verbose || *structured)) {
+	if (!withoutConfig && flags.NArg() != 1) || *home == "" || (lazy && force) || (interactive && (lazy || force)) || (quiet && (verbose || *structured)) {
 		flags.Usage()
 		return 1
 	}
@@ -122,11 +137,19 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	if !overrideCase {
 		*fold = detectFold(int(lock.Fd()))
 	}
-	request := planRequest{config: flags.Arg(0), tags: strings.Join(tags, ","), uninstall: *uninstall}
+	request := planRequest{config: flags.Arg(0), tags: strings.Join(tags, ","), uninstall: *uninstall, status: *statusOnly}
 	plan, err := buildPlan(root, request, *fold, dry)
 	if err != nil {
 		fmt.Fprintln(diagnostic, "dotsync:", err)
 		return 1
+	}
+	if report {
+		code, err := writeReport(lock, plan, *showDiff, verbose, quiet, *structured, out)
+		if err != nil {
+			fmt.Fprintln(diagnostic, "dotsync:", err)
+			return 1
+		}
+		return code
 	}
 	if !dry {
 		if err = resolve(plan, lazy, force, input, diagnostic); err == nil {
@@ -190,8 +213,8 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 }
 
 type planRequest struct {
-	config, tags string
-	uninstall    bool
+	config, tags      string
+	uninstall, status bool
 }
 
 func buildPlan(home string, request planRequest, fold, dry bool) ([]*node, error) {
@@ -207,8 +230,7 @@ func buildPlan(home string, request planRequest, fold, dry bool) ([]*node, error
 		return nil, fmt.Errorf("expected home directory: %s", root)
 	}
 	t := tree{root, fold, map[string]*node{}}
-	// Only an explicit uninstall starts with an empty desired tree.
-	if !request.uninstall {
+	if !request.uninstall && !request.status {
 		config, err := filepath.Abs(request.config)
 		if err != nil {
 			return nil, err
@@ -219,6 +241,9 @@ func buildPlan(home string, request planRequest, fold, dry bool) ([]*node, error
 	}
 	if err = t.load(dry); err != nil {
 		return nil, fmt.Errorf("ledger: %w", err)
+	}
+	if request.status {
+		return t.status()
 	}
 	return t.plan()
 }

@@ -181,7 +181,7 @@ func (t *tree) checkParent(n *node) error {
 	return checkAccess(parent, unix.W_OK|unix.X_OK, "write and search")
 }
 
-func (t *tree) plan() ([]*node, error) {
+func (t *tree) inspectNodes() ([]*node, error) {
 	nodes := make([]*node, 0, len(t.nodes))
 	for _, n := range t.nodes {
 		nodes = append(nodes, n)
@@ -213,6 +213,14 @@ func (t *tree) plan() ([]*node, error) {
 				n.decision = decision{"BLOCK", err.Error()}
 			}
 		}
+	}
+	return nodes, nil
+}
+
+func (t *tree) plan() ([]*node, error) {
+	nodes, err := t.inspectNodes()
+	if err != nil {
+		return nil, err
 	}
 	for i := len(nodes) - 1; i >= 0; i-- {
 		n := nodes[i]

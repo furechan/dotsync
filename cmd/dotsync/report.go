@@ -1,0 +1,178 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/rogpeppe/go-internal/diff"
+	"golang.org/x/sys/unix"
+)
+
+// Status needs neither source discovery nor write-access checks.
+func (t *tree) status() ([]*node, error) {
+	nodes, err := t.inspectNodes()
+	if err != nil {
+		return nil, err
+	}
+	result := nodes[:0]
+	for _, n := range nodes {
+		if n.Owned.Kind == missing {
+			continue
+		}
+		switch {
+		case n.Action == "BLOCK":
+			// Preserve the reason inspection failed.
+		case n.Actual.Kind == missing:
+			n.Action = "MISSING"
+		case n.Actual.Kind != n.Owned.Kind:
+			n.Action = "TYPE"
+		case n.Actual.Kind == file && differences(n.Owned, n.Actual) != "":
+			n.Action = "MODIFIED"
+		default:
+			n.Action = "KEEP"
+		}
+		result = append(result, n)
+	}
+	return result, nil
+}
+
+type reportEntry struct {
+	node
+	Detail string `json:"detail,omitempty"`
+	Diff   string `json:"diff,omitempty"`
+}
+
+func writeReport(home *os.File, plan []*node, showDiff, verbose, quiet, structured bool, out io.Writer) (int, error) {
+	code := 0
+	entries := make([]reportEntry, 0)
+	for _, n := range plan {
+		if n.Action != "KEEP" {
+			code = 2
+		} else if !verbose && !structured {
+			continue
+		}
+		if quiet {
+			continue
+		}
+		e := reportEntry{node: *n}
+		switch n.Action {
+		case "MODIFIED":
+			e.Detail = differences(n.Owned, n.Actual)
+		case "TYPE":
+			e.Detail = fmt.Sprintf("%s → %s", n.Owned.Kind, n.Actual.Kind)
+		}
+		if showDiff && n.Action != "KEEP" && n.Action != "BLOCK" {
+			if err := e.compare(home); errors.Is(err, errLargeDiff) {
+				e.Detail = strings.TrimSpace(e.Detail + "  " + err.Error())
+			} else if err != nil {
+				return 1, fmt.Errorf("%s: %w", n.Path, err)
+			}
+		}
+		if structured {
+			entries = append(entries, e)
+			continue
+		}
+		line := fmt.Sprintf("%-9s %s", n.Action, n.Path)
+		if n.Conflict != "" {
+			line += "  " + n.Conflict
+		}
+		if e.Detail != "" {
+			line += "  " + e.Detail
+		}
+		if _, err := fmt.Fprintln(out, line); err != nil {
+			return 1, err
+		}
+		if e.Diff != "" {
+			if _, err := io.WriteString(out, e.Diff); err != nil {
+				return 1, err
+			}
+		}
+	}
+	if structured {
+		return code, json.NewEncoder(out).Encode(entries)
+	}
+	return code, nil
+}
+
+func (e *reportEntry) compare(home *os.File) error {
+	a, b := e.Actual, e.Desired
+	if a.Kind != file && b.Kind != file {
+		return nil
+	}
+	if a.Kind == file && b.Kind == file && a.Mode != b.Mode {
+		e.Detail = fmt.Sprintf("mode %04o → %04o", a.Mode, b.Mode)
+	}
+	if a.Digest == b.Digest {
+		return nil
+	}
+	oldName, newName := "/dev/null", "/dev/null"
+	var old, newData []byte
+	var err error
+	if a.Kind == file {
+		oldName = e.Path
+		fd, openErr := parentFD(home, e.Path)
+		if openErr != nil {
+			return openErr
+		}
+		defer unix.Close(fd)
+		old, err = diffInput(fd, filepath.Base(e.Path), a)
+		if err != nil {
+			return err
+		}
+	}
+	if b.Kind == file {
+		newName = b.Source
+		newData, err = diffInput(unix.AT_FDCWD, b.Source, b)
+		if err != nil {
+			return err
+		}
+	}
+	for _, data := range [][]byte{old, newData} {
+		if bytes.IndexByte(data, 0) >= 0 || bytes.IndexByte(data, 0x1b) >= 0 || !utf8.Valid(data) {
+			e.Detail = strings.TrimSpace(e.Detail + "  binary files differ")
+			return nil
+		}
+	}
+	e.Diff = string(diff.Diff(oldName, old, newName, newData))
+	return nil
+}
+
+const maxDiffSize = 2 << 20
+
+var errLargeDiff = errors.New("content differs (over 2 MiB)")
+
+// A file may have changed between hashing it and rendering its contents.
+func diffInput(parent int, name string, expected object) ([]byte, error) {
+	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), name)
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is no longer a regular file", name)
+	}
+	if info.Size() > maxDiffSize {
+		return nil, errLargeDiff
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxDiffSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != expected.Digest {
+		return nil, fmt.Errorf("%s changed during diff", name)
+	}
+	return data, nil
+}

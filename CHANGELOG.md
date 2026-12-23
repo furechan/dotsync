@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add `--status` to check installed paths against the ownership ledger without a checkout.
+- Add `--diff` to show unified diffs from installed files to selected sources. Both reports are read-only and return exit code 2 for differences.
+
 ## v0.2.0
 
 - Add `dotsync --uninstall` to remove files managed in the selected home without the original configuration or sources. Preview with `--dry-run` and use the usual conflict modes.

@@ -42,6 +42,10 @@ dotsync --tags mac dotsync.json
 
 [See the complete example](https://github.com/furechan/dotsync#example-dotfiles-checkout) · [Read the CLI reference](cli.md)
 
+## Review changes
+
+The development build adds [two read-only reports](cli.md#read-only-reports). Run `dotsync --status` to check installed paths against the ledger. Run `dotsync --diff --tags mac dotsync.json` to compare installed files with the selected sources. Both return 2 when they find differences.
+
 ## Preview removal
 
 Use [`--uninstall`](cli.md#uninstall) with dotsync v0.2.0 or later.

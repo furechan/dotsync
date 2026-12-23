@@ -7,6 +7,8 @@ title: CLI reference · dotsync
 
 ```text
 dotsync [options] <config>
+dotsync --status [options]
+dotsync --diff [options] <config>
 dotsync --uninstall [options]
 ```
 
@@ -21,6 +23,8 @@ dotsync --tags mac,sops dotsync.json
 
 | Option | Effect |
 | --- | --- |
+| `--status` | Check installed paths against the ledger without a config or tags. |
+| `--diff` | Show proposed changes and unified text diffs for the selected config and tags. |
 | `--uninstall` | Remove all managed files in the selected home. Omit the config and tags. |
 | `-n, --dry-run` | Preview without prompting or writing. |
 | `-t, --tags LIST` | Add extras. `-t mac -t sops` equals `--tags mac,sops`. |
@@ -36,6 +40,22 @@ dotsync --tags mac,sops dotsync.json
 | `-h, --help` | Show help. |
 
 The three conflict modes are mutually exclusive. `--quiet` is incompatible with `--verbose` and `--json`.
+
+## Read-only reports
+
+These flags are in the development build. Run `dotsync --help` to check availability.
+
+```sh
+dotsync --status
+dotsync --status --home "$demo" --json
+dotsync --diff --tags mac,sops dotsync.json
+```
+
+**What changed locally?** `--status` compares managed paths with the last recorded contents digest, file permissions and object type. It reports `MODIFIED`, `MISSING`, `TYPE` or `BLOCK`. It ignores unmanaged files and never opens the sources. An empty or absent ledger gives a clean report. The ledger stores hashes, so it cannot reconstruct old lines.
+
+**What would a sync change?** `--diff` takes the same config and tags as a sync. It shows planned actions, including conflicts and ownership changes, with unified diffs for changed text. Lines beginning with `-` come from the installed file and `+` lines come from the selected source. A missing side is labeled `/dev/null`. Permission changes show the old and new modes. Binary data, invalid UTF-8, escape bytes and files larger than 2 MiB get summaries. Blocked actions show their reason. Diff output can contain sensitive file contents.
+
+Neither report writes, prompts or needs `--dry-run`. Choose one report at a time and omit `--uninstall`, `--interactive`, `--lazy` and `--force`. Use `--quiet` for the exit code alone, `--verbose` to include unchanged paths or `--json` for all entries. Both return 0 when clean, 2 for differences or blocked actions and 1 for errors.
 
 ## Uninstall
 
@@ -91,7 +111,7 @@ dotsync --dry-run --json --tags mac,sops dotsync.json
 
 Use both flags for a noninteractive preview. `--json` alone can prompt and apply changes. Prompts and errors go to stderr.
 
-On exit code `0` or `2`, stdout contains a JSON array including parents and unchanged paths.
+On exit code `0` or `2`, stdout contains a JSON array including unchanged paths. Status lists only ledger entries and leaves `desired` empty. Reports can include `detail` for a human-readable explanation and `diff` for unified text changes.
 
 | Field | Meaning |
 | --- | --- |
@@ -105,9 +125,9 @@ On exit code `0` or `2`, stdout contains a JSON array including parents and unch
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Clean preview or completed sync or uninstall without skips |
+| `0` | Clean report, conflict-free preview or completed operation without skips |
 | `1` | Error or canceled prompt |
-| `2` | Conflicts in a preview or skipped files during a sync or uninstall |
+| `2` | Report differences, preview conflicts or skipped files |
 
 ## Recovery
 
