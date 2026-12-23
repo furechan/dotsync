@@ -15,6 +15,8 @@ dotsync builds one plan per home. It merges three views of each destination by a
 
 The ledger lets dotsync distinguish a source change from a local edit. A preview builds the same plan as a sync and stops before prompts or writes.
 
+An explicit `--uninstall` skips discovery and starts with an empty desired tree. Ledger loading, planning, conflict resolution and execution follow the same path as a sync. A sync with no active mappings still fails before cleanup.
+
 ## Reconciliation
 
 1. **Discover** regular files in active mappings. Include mapping destinations and required parents. Skip symlinks. Reject duplicate file destinations and unreadable sources before planning deletions.

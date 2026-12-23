@@ -75,6 +75,17 @@ dotsync --home "$demo" --tags mac,sops dotsync.json
 dotsync --home "$demo" --tags mac,sops --dry-run --verbose dotsync.json
 ```
 
+## Remove managed files
+
+Preview removal in the same disposable home, then apply it.
+
+```sh
+dotsync --home "$demo" --uninstall --dry-run
+dotsync --home "$demo" --uninstall
+```
+
+Without `--home`, this targets **all files dotsync manages in your own home**. Uninstall reads the ownership ledger and needs no checkout, config or tags. It asks before deleting local edits. See [uninstall options](docs/cli.md#uninstall).
+
 ## Documentation
 
 - [CLI reference](docs/cli.md) for flags, configuration and scripting

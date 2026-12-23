@@ -7,9 +7,10 @@ title: CLI reference · dotsync
 
 ```text
 dotsync [options] <config>
+dotsync --uninstall [options]
 ```
 
-Pass one JSON file after all options. **Each run describes the entire installation.** Include all extras you want to keep. Omitting a tag can delete previously installed files.
+For a sync, pass one JSON file after all options. **Each run describes the entire installation.** Include all extras you want to keep. Omitting a tag can delete previously installed files.
 
 ```sh
 dotsync --dry-run --tags mac,sops dotsync.json
@@ -20,6 +21,7 @@ dotsync --tags mac,sops dotsync.json
 
 | Option | Effect |
 | --- | --- |
+| `--uninstall` | Remove all managed files in the selected home. Omit the config and tags. |
 | `-n, --dry-run` | Preview without prompting or writing. |
 | `-t, --tags LIST` | Add extras. `-t mac -t sops` equals `--tags mac,sops`. |
 | `--home DIR` | Use an existing directory for files and ownership records. Defaults to `$HOME`. |
@@ -34,6 +36,19 @@ dotsync --tags mac,sops dotsync.json
 | `-h, --help` | Show help. |
 
 The three conflict modes are mutually exclusive. `--quiet` is incompatible with `--verbose` and `--json`.
+
+## Uninstall
+
+```sh
+dotsync --uninstall --dry-run
+dotsync --uninstall
+```
+
+This targets **every path in the selected home’s ownership ledger**, across all tags. Use the same `--home DIR` for both commands to target another installation. Passing a config or `--tags` is an error. The source checkout can be gone.
+
+Dotsync deletes unchanged managed files and removes directories it created only when empty. It preserves unrelated files. By default it asks before deleting edited files. Declining or using `--lazy` leaves edited files in place and releases ownership. **`--force` approves deletion of local edits.** The same [conflict rules](#conflict-modes), output flags and exit codes apply as for sync.
+
+The dotsync executable and ledger infrastructure remain in place. With no owned paths, uninstall succeeds without writing anything.
 
 ## Configuration
 
