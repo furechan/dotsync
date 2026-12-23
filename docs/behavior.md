@@ -5,18 +5,19 @@ title: Behavior · dotsync
 
 # Behavior
 
-Run `dotsync --dry-run --verbose dotsync.json` to see every decision, including unchanged paths. Add the same tags and `--home` you plan to use for the sync.
+Run `dotsync install --dry-run --verbose` to see every decision, including unchanged paths. Add the same tags and `--home` you plan to use for the sync.
 
 ## Choosing a report
 
-In the development build, [`--status` and `--diff`](cli.md#read-only-reports) answer different questions.
+The [read-only reports](cli.md#read-only-reports) compare different states.
 
-| Change since sync | Status | Diff with the same mappings |
-| --- | --- | --- |
-| Only the source changed | Clean | Replacement with incoming edits |
-| Only the installed file changed | Modified | Conflict with the proposed replacement |
-| An installed file disappeared | Missing | Copy from the source |
-| A file was removed from the source tree | Clean | Delete the still-managed copy |
+| Change since sync | `status` | `diff` | `install --diff` with the same mappings |
+| --- | --- | --- | --- |
+| Only the source changed | Clean | Clean | Incoming edits |
+| Only the installed file changed | Modified | Local edits | Proposed replacement with conflict |
+| Both files changed differently | Modified | Original unavailable | Current files compared with conflict |
+| An installed file disappeared | Missing | Deleted lines if source is unchanged | Copy from the source |
+| A source file disappeared | Clean | Clean | Delete the managed copy |
 
 ## Reconciliation matrix
 
@@ -55,7 +56,7 @@ Removing a source file, changing its destination or replacing it with a source s
 
 ## Uninstalling managed files
 
-[`dotsync --uninstall`](cli.md#uninstall) treats every owned path in the selected home as obsolete. The ledger determines what dotsync can remove, even if the original checkout is gone.
+[`dotsync uninstall`](cli.md#uninstall) treats every owned path in the selected home as obsolete. The ledger determines what dotsync can remove, even if the original checkout is gone.
 
 For example, suppose you edited a managed `~/.config/tool/settings` and created an unrelated `~/.config/tool/notes`. With `--lazy`, dotsync keeps both files, releases ownership of `settings` and leaves the directory in place. The command exits with status `2` because it skipped an edited file. A later uninstall, even with `--force`, leaves that released file alone.
 

@@ -11,7 +11,7 @@ import (
 func TestStatusWithoutCheckout(t *testing.T) {
 	f := setup(t)
 	empty := snapshot(t, f.home)
-	if got := f.invoke(t, "", 0, "--status", "--json"); got != "[]\n" || !reflect.DeepEqual(empty, snapshot(t, f.home)) {
+	if got := f.invoke(t, "", 0, "status", "--json"); got != "[]\n" || !reflect.DeepEqual(empty, snapshot(t, f.home)) {
 		t.Fatal(got)
 	}
 	for _, name := range []string{"sub/gone", "mode", "link"} {
@@ -20,7 +20,7 @@ func TestStatusWithoutCheckout(t *testing.T) {
 	f.sync(t, "", 0)
 	put(t, f.src+"/base", "source changed")
 	put(t, f.home+"/unmanaged", "leave alone")
-	if got := f.invoke(t, "", 0, "--status"); got != "" {
+	if got := f.invoke(t, "", 0, "status"); got != "" {
 		t.Fatal(got)
 	}
 	check(t, os.Remove(f.config))
@@ -31,17 +31,17 @@ func TestStatusWithoutCheckout(t *testing.T) {
 	check(t, os.Remove(f.home+"/link"))
 	check(t, os.Symlink("base", f.home+"/link"))
 	before := snapshot(t, f.home)
-	got := f.invoke(t, "", 2, "--status")
+	got := f.invoke(t, "", 2, "status")
 	for _, want := range []string{"MODIFIED", "content changed", "mode changed from 0644 to 0600", "TYPE", "file → symlink", "MISSING", "/sub/gone"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %s in %s", want, got)
 		}
 	}
-	if strings.Contains(got, "unmanaged") || f.invoke(t, "", 2, "--status", "-q") != "" {
+	if strings.Contains(got, "unmanaged") || f.invoke(t, "", 2, "status", "-q") != "" {
 		t.Fatal(got)
 	}
 	var entries []reportEntry
-	check(t, json.Unmarshal([]byte(f.invoke(t, "", 2, "--status", "--json")), &entries))
+	check(t, json.Unmarshal([]byte(f.invoke(t, "", 2, "status", "--json")), &entries))
 	if len(entries) != 5 || entries[0].Detail != "content changed" || !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal(got)
 	}
@@ -85,9 +85,9 @@ func TestReportSelection(t *testing.T) {
 	before := snapshot(t, f.home)
 	f.sync(t, "", 2, "--diff", "--tags", "mac")
 	for _, args := range [][]string{
-		{"--diff"}, {"--status", f.config}, {"--status", "-t", "mac"},
-		{"--status", "--diff"}, {"--uninstall", "--status"}, {"--uninstall", "--diff"},
-		{"--force", "--status"}, {"--diff", "--lazy", f.config}, {"--diff", "--interactive", f.config},
+		{"diff", f.config}, {"status", f.config}, {"status", "-t", "mac"},
+		{"status", "--diff"}, {"uninstall", "--status"}, {"uninstall", "--diff"},
+		{"status", "--force"}, {"diff", "--lazy"}, {"install", "--diff", "--interactive"},
 	} {
 		f.invoke(t, "", 1, args...)
 	}
@@ -119,7 +119,7 @@ func TestSourceOnlyChange(t *testing.T) {
 	f := setup(t)
 	f.sync(t, "", 0)
 	put(t, f.src+"/base", "source update\n")
-	if got := f.invoke(t, "", 0, "--status", "--verbose"); !strings.Contains(got, "KEEP") {
+	if got := f.invoke(t, "", 0, "status", "--verbose"); !strings.Contains(got, "KEEP") {
 		t.Fatal(got)
 	}
 	if got := f.sync(t, "", 2, "--diff"); !strings.Contains(got, "+source update") {
@@ -127,5 +127,5 @@ func TestSourceOnlyChange(t *testing.T) {
 	}
 	f.sync(t, "", 0)
 	f.sync(t, "", 0, "--diff")
-	f.invoke(t, "", 0, "--status")
+	f.invoke(t, "", 0, "status")
 }

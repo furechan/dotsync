@@ -21,13 +21,13 @@ func setup(t *testing.T) fixture {
 }
 func (f fixture) sync(t *testing.T, input string, status int, opts ...string) string {
 	t.Helper()
-	return f.invoke(t, input, status, append(opts, f.config)...)
+	return f.invoke(t, input, status, append(append([]string{"install"}, opts...), filepath.Dir(f.config))...)
 }
 
 func (f fixture) invoke(t *testing.T, input string, status int, opts ...string) string {
 	t.Helper()
 	var out, diag bytes.Buffer
-	args := append([]string{"--home", f.home}, opts...)
+	args := append([]string{opts[0], "--home", f.home}, opts[1:]...)
 	got := cli(args, strings.NewReader(input), &out, &diag)
 	if got != status {
 		t.Fatalf("status %d, expected %d: %s %s", got, status, diag.String(), out.String())
@@ -125,7 +125,7 @@ func TestInterruptedSync(t *testing.T) {
 	f := setup(t)
 	put(t, f.src+"/a/b/new", "new")
 	put(t, f.src+"/z", "original")
-	plan, err := buildPlan(f.home, planRequest{config: f.config}, false, false)
+	plan, err := buildPlan(f.home, planRequest{command: "install", directory: filepath.Dir(f.config)}, false, false)
 	check(t, err)
 	home, err := lockHome(f.home, false)
 	check(t, err)
@@ -159,7 +159,7 @@ func TestLinkSafety(t *testing.T) {
 	}
 	put(t, f.src+"/dir/file", "abc")
 	check(t, os.Mkdir(f.home+"/dir", 0700))
-	plan, err := buildPlan(f.home, planRequest{config: f.config}, false, false)
+	plan, err := buildPlan(f.home, planRequest{command: "install", directory: filepath.Dir(f.config)}, false, false)
 	check(t, err)
 	check(t, os.Remove(f.home+"/dir"))
 	outside := t.TempDir()
@@ -277,7 +277,7 @@ func TestDirectoryPermissions(t *testing.T) {
 		}
 	}
 	check(t, os.Chmod(folder, 0600))
-	blocked, err := buildPlan(f.home, planRequest{config: f.config}, false, true)
+	blocked, err := buildPlan(f.home, planRequest{command: "install", directory: filepath.Dir(f.config)}, false, true)
 	check(t, err)
 	for _, n := range blocked {
 		if strings.HasPrefix(n.Path, folder) && n.Action != "BLOCK" {
@@ -432,7 +432,7 @@ func TestNewChildDuringCleanup(t *testing.T) {
 	home, err := lockHome(f.home, false)
 	check(t, err)
 	defer home.Close()
-	plan, err := buildPlan(f.home, planRequest{config: f.config}, false, false)
+	plan, err := buildPlan(f.home, planRequest{command: "install", directory: filepath.Dir(f.config)}, false, false)
 	check(t, err)
 	put(t, f.home+"/old/notes", "late arrival")
 	check(t, execute(home, plan))

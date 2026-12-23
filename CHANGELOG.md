@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Add `--status` to check installed paths against the ownership ledger without a checkout.
-- Add `--diff` to show unified diffs from installed files to selected sources. Both reports are read-only and return exit code 2 for differences.
+- **Breaking CLI change.** Use `dotsync install [options] [directory]` and `dotsync uninstall`. Replace file arguments with the directory containing `dotsync.json`. The default is the current directory. Running `dotsync` alone prints help.
+- Use `dotsync status` to check local drift and `dotsync diff` to inspect local edits. Use `dotsync install --diff` to preview all proposed changes. All three reports are read-only and exit with 2 for differences.
 
 ## v0.2.0
 

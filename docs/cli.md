@@ -5,27 +5,29 @@ title: CLI reference · dotsync
 
 # CLI reference
 
+**Development CLI.** The examples below use subcommands. The v0.2.0 release still uses the [previous syntax](https://github.com/furechan/dotsync/blob/v0.2.0/docs/cli.md). Run `dotsync --help` to check your version’s commands.
+
 ```text
-dotsync [options] <config>
-dotsync --status [options]
-dotsync --diff [options] <config>
-dotsync --uninstall [options]
+dotsync install [options] [directory]
+dotsync status [options]
+dotsync diff [options]
+dotsync uninstall [options]
 ```
 
-For a sync, pass one JSON file after all options. **Each run describes the entire installation.** Include all extras you want to keep. Omitting a tag can delete previously installed files.
+A bare `dotsync` prints help. Only `install` accepts a directory or tags. Place options before the directory. The default directory is `.`. Installation fails if that directory lacks `dotsync.json`. There is no parent search or explicit config file argument.
+
+**Each install defines the whole deployment.** Include every tag you want to keep. Omitting a tag can delete previously installed files.
 
 ```sh
-dotsync --dry-run --tags mac,sops dotsync.json
-dotsync --tags mac,sops dotsync.json
+dotsync install --dry-run --tags mac,sops ~/dotfiles
+dotsync install --tags mac,sops ~/dotfiles
 ```
 
 ## Options
 
 | Option | Effect |
 | --- | --- |
-| `--status` | Check installed paths against the ledger without a config or tags. |
-| `--diff` | Show proposed changes and unified text diffs for the selected config and tags. |
-| `--uninstall` | Remove all managed files in the selected home. Omit the config and tags. |
+| `--diff` | Preview all installation changes with unified text diffs. Only valid with `install`. |
 | `-n, --dry-run` | Preview without prompting or writing. |
 | `-t, --tags LIST` | Add extras. `-t mac -t sops` equals `--tags mac,sops`. |
 | `--home DIR` | Use an existing directory for files and ownership records. Defaults to `$HOME`. |
@@ -43,30 +45,30 @@ The three conflict modes are mutually exclusive. `--quiet` is incompatible with 
 
 ## Read-only reports
 
-These flags are in the development build. Run `dotsync --help` to check availability.
-
 ```sh
-dotsync --status
-dotsync --status --json
-dotsync --diff --tags mac,sops dotsync.json
+dotsync status
+dotsync diff
+dotsync install --diff --tags mac,sops ~/dotfiles
 ```
 
-**What changed locally?** `--status` compares managed paths with the last recorded contents digest, file permissions and object type. It reports `MODIFIED`, `MISSING`, `TYPE` or `BLOCK`. It ignores unmanaged files and never opens the sources. An empty or absent ledger gives a clean report. The ledger stores hashes, so it cannot reconstruct old lines.
+**Local changes.** `status` compares managed paths to their recorded hashes, permissions and types. It reports `MODIFIED`, `MISSING`, `TYPE` or `BLOCK`. Unmanaged files are ignored. An absent or empty ledger produces a clean report.
 
-**What would a sync change?** `--diff` takes the same config and tags as a sync. It shows planned actions, including conflicts and ownership changes, with unified diffs for changed text. Lines beginning with `-` come from the installed file and `+` lines come from the selected source. A missing side is labeled `/dev/null`. Permission changes show the old and new modes. Binary data, invalid UTF-8, escape bytes and files larger than 2 MiB get summaries. Blocked actions show their reason. Diff output can contain sensitive file contents.
+**Local edits.** `diff` checks the same paths without loading a config. For a changed or missing file it verifies the recorded source against the deployed hash. When the bytes match, `-` shows deployed lines and `+` shows local lines. If the source changed or disappeared, the ledger has no original text to display. The report explains this and identifies matching local and source edits. Incoming changes alone leave both local reports clean.
 
-Neither report writes, prompts or needs `--dry-run`. Choose one report at a time and omit `--uninstall`, `--interactive`, `--lazy` and `--force`. Use `--quiet` for the exit code alone, `--verbose` to include unchanged paths or `--json` for all entries. Both return 0 when clean, 2 for differences or blocked actions and 1 for errors.
+**Deployment preview.** `install --diff` takes the same directory and tags as an install. It includes incoming changes, conflicts, ownership changes and deletions. Here `-` shows installed lines and `+` shows selected source lines. Use `install --dry-run` for actions without file contents.
+
+Missing files use `/dev/null` in diff headers. Binary files, invalid UTF-8, escape bytes and files larger than 2 MiB get summaries. Diff output can contain sensitive contents.
+
+Reports never write or prompt. Omit conflict modes. Use `--quiet` for exit code only, `--verbose` to include unchanged paths or `--json` for all entries. Reports return 0 when clean, 2 for differences or blocked actions and 1 for errors.
 
 ## Uninstall
 
-Available in v0.2.0 and later.
-
 ```sh
-dotsync --uninstall --dry-run
-dotsync --uninstall
+dotsync uninstall --dry-run
+dotsync uninstall
 ```
 
-This targets **every path in the selected home’s ownership ledger**, across all tags. Use the same `--home DIR` for both commands to target another installation. Passing a config or `--tags` is an error. The source checkout can be gone.
+This targets **every path in the selected home’s ownership ledger**, across all tags. Use the same `--home DIR` for both commands to target another installation. Passing a directory or `--tags` is an error. The source checkout can be gone.
 
 Dotsync deletes unchanged managed files and removes directories it created only when empty. It preserves unrelated files. By default it asks before deleting edited files. Declining or using `--lazy` leaves edited files in place and releases ownership. **`--force` approves deletion of local edits.** The same [conflict rules](#conflict-modes), output flags and exit codes apply as for sync.
 
@@ -106,12 +108,12 @@ Interactive mode collects answers before writing. Answer `y` to approve or press
 ## JSON output
 
 ```sh
-dotsync --dry-run --json --tags mac,sops dotsync.json
+dotsync install --dry-run --json --tags mac,sops
 ```
 
 Use both flags for a noninteractive preview. `--json` alone can prompt and apply changes. Prompts and errors go to stderr.
 
-On exit code `0` or `2`, stdout contains a JSON array including unchanged paths. Status lists only ledger entries and leaves `desired` empty. Reports can include `detail` for a human-readable explanation and `diff` for unified text changes.
+On exit code `0` or `2`, stdout contains a JSON array including unchanged paths. The local reports list only ledger entries and leave `desired` empty. Reports can include `detail` for a human-readable explanation and `diff` for unified text changes.
 
 | Field | Meaning |
 | --- | --- |

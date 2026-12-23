@@ -52,8 +52,8 @@ func preview(t *testing.T, home, config string, status int, args ...string) []*n
 	t.Helper()
 	before := snapshot(t, home)
 	var out, diag bytes.Buffer
-	argv := append([]string{"-n", "--json", "--home", home}, args...)
-	code := run(append(argv, config), &out, &diag)
+	argv := append([]string{"install", "-n", "--json", "--home", home}, args...)
+	code := run(append(argv, filepath.Dir(config)), &out, &diag)
 	if code != status {
 		t.Fatalf("got %d want %d: %s %s", code, status, diag.String(), out.String())
 	}
@@ -73,7 +73,7 @@ func preview(t *testing.T, home, config string, status int, args ...string) []*n
 
 func TestPreview(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	config := filepath.Join(root, "config.json")
+	config := filepath.Join(root, "dotsync.json")
 	put(t, config, `[{"src":"base","readonly":true},{"src":"extra","tags":["mac","dev"],"dest":"a/b"},{"src":"absent","tags":["linux"]}]`)
 	put(t, root+"/base/.gitconfig", "one")
 	put(t, root+"/extra/script", "two")
@@ -102,7 +102,7 @@ func TestPreview(t *testing.T) {
 
 func TestDestinationLinks(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	config := root + "/config"
+	config := root + "/dotsync.json"
 	put(t, config, `[{"src":"base"}]`)
 	put(t, root+"/base/file", "one")
 	for _, target := range []string{root + "/base/file", root, root + "/missing"} {
@@ -130,7 +130,7 @@ func ledger(t *testing.T, home string, fill func(*sql.DB)) {
 
 func TestCleanup(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	put(t, root+"/config", `[{"src":"base"}]`)
+	put(t, root+"/dotsync.json", `[{"src":"base"}]`)
 	put(t, root+"/base/stay", "data")
 	put(t, home+"/old/sub/file", "old")
 	ledger(t, home, func(db *sql.DB) {
@@ -141,27 +141,27 @@ func TestCleanup(t *testing.T) {
 		_, err := db.Exec("INSERT INTO objects VALUES(?,'file',?,?,?)", home+"/old/sub/file", root+"/gone", fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("old"))), 0644)
 		check(t, err)
 	})
-	plan := preview(t, home, root+"/config", 0)
+	plan := preview(t, home, root+"/dotsync.json", 0)
 	if len(plan) != 4 || plan[0].Action != "DELETE" || plan[2].Path != home+"/old/sub" || plan[3].Action != "DELETE" {
 		t.Fatal(plan)
 	}
 	put(t, home+"/old/foreign", "keep")
-	if n := preview(t, home, root+"/config", 0)[3]; n.Action != "RELEASE" {
+	if n := preview(t, home, root+"/dotsync.json", 0)[3]; n.Action != "RELEASE" {
 		t.Fatal(n)
 	}
 	check(t, os.Chmod(home+"/old/sub/file", 0600))
-	plan = preview(t, home, root+"/config", 2)
+	plan = preview(t, home, root+"/dotsync.json", 2)
 	if !strings.Contains(plan[0].Conflict, "0644 to 0600") || plan[2].Action != "RELEASE" {
 		t.Fatal(plan)
 	}
 	check(t, os.Rename(home+"/old", home+"/moved"))
 	check(t, os.Symlink("moved", home+"/old"))
-	preview(t, home, root+"/config", 1)
+	preview(t, home, root+"/dotsync.json", 1)
 }
 
 func TestValidation(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	config := root + "/config"
+	config := root + "/dotsync.json"
 	put(t, root+"/one/File", "a")
 	put(t, root+"/two/file", "b")
 	put(t, config, `[{"src":"one"},{"src":"two"}]`)
@@ -178,7 +178,7 @@ func TestValidation(t *testing.T) {
 
 func TestInstalledFile(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	config := root + "/config"
+	config := root + "/dotsync.json"
 	put(t, config, `[{"src":"base"}]`)
 	put(t, root+"/base/item", "hello")
 	put(t, home+"/item", "hello")

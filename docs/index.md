@@ -17,9 +17,11 @@ title: dotsync · Dotfiles for macOS and Linux
 
 The installer verifies the binary’s SHA-256 checksum and places it in `~/.local/bin`. It supports macOS arm64 and Linux arm64 or amd64. Add that directory to your `PATH` to run `dotsync`.
 
+**Development CLI.** The examples below use subcommands. The v0.2.0 release still uses the [previous syntax](https://github.com/furechan/dotsync/blob/v0.2.0/docs/cli.md). Run `dotsync --help` to check your version’s commands.
+
 ## Try a sync
 
-Create `dotsync.json` in your dotfiles checkout.
+Create `dotsync.json` in your dotfiles checkout. Run the commands there or pass the checkout directory after the options.
 
 ```json
 [
@@ -36,22 +38,20 @@ Create `dotsync.json` in your dotfiles checkout.
 **Include every tag you want to keep.** Dropping a tag can delete files. Review the preview before running the second command.
 
 ```sh
-dotsync --dry-run --tags mac dotsync.json
-dotsync --tags mac dotsync.json
+dotsync install --dry-run --tags mac
+dotsync install --tags mac
 ```
 
 [See the complete example](https://github.com/furechan/dotsync#example-dotfiles-checkout) · [Read the CLI reference](cli.md)
 
 ## Review changes
 
-The development build adds [two read-only reports](cli.md#read-only-reports). Run `dotsync --status` to check installed paths against the ledger. Run `dotsync --diff --tags mac dotsync.json` to compare installed files with the selected sources. Both return 2 when they find differences.
+Use `dotsync status` to list local changes and `dotsync diff` to see the edits. Use `dotsync install --diff --tags mac` to review the full deployment. These [read-only reports](cli.md#read-only-reports) exit with 2 for differences.
 
 ## Preview removal
 
-Use [`--uninstall`](cli.md#uninstall) with dotsync v0.2.0 or later.
-
 ```sh
-dotsync --uninstall --dry-run
+dotsync uninstall --dry-run
 ```
 
 This previews cleanup across all tags in your home. If you installed with `--home DIR`, supply the same directory here. See [how removal handles local edits](behavior.md#uninstalling-managed-files) before applying the plan.

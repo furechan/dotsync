@@ -50,7 +50,7 @@ type reportEntry struct {
 	Diff   string `json:"diff,omitempty"`
 }
 
-func writeReport(home *os.File, plan []*node, showDiff, verbose, quiet, structured bool, out io.Writer) (int, error) {
+func writeReport(home *os.File, plan []*node, command string, verbose, quiet, structured bool, out io.Writer) (int, error) {
 	code := 0
 	entries := make([]reportEntry, 0)
 	for _, n := range plan {
@@ -69,8 +69,8 @@ func writeReport(home *os.File, plan []*node, showDiff, verbose, quiet, structur
 		case "TYPE":
 			e.Detail = fmt.Sprintf("%s → %s", n.Owned.Kind, n.Actual.Kind)
 		}
-		if showDiff && n.Action != "KEEP" && n.Action != "BLOCK" {
-			if err := e.compare(home); errors.Is(err, errLargeDiff) {
+		if command != "status" && n.Action != "KEEP" && n.Action != "BLOCK" {
+			if err := e.compare(home, command == "diff"); errors.Is(err, errLargeDiff) {
 				e.Detail = strings.TrimSpace(e.Detail + "  " + err.Error())
 			} else if err != nil {
 				return 1, fmt.Errorf("%s: %w", n.Path, err)
@@ -102,12 +102,20 @@ func writeReport(home *os.File, plan []*node, showDiff, verbose, quiet, structur
 	return code, nil
 }
 
-func (e *reportEntry) compare(home *os.File) error {
+func (e *reportEntry) compare(home *os.File, local bool) error {
 	a, b := e.Actual, e.Desired
+	if local {
+		// The ledger has no contents. Only a matching source can stand in
+		// for the deployed bytes. A missing local file is a deletion.
+		b = e.Owned
+		if b.Kind != file || (a.Kind != file && a.Kind != missing) {
+			return nil
+		}
+	}
 	if a.Kind != file && b.Kind != file {
 		return nil
 	}
-	if a.Kind == file && b.Kind == file && a.Mode != b.Mode {
+	if !local && a.Kind == file && b.Kind == file && a.Mode != b.Mode {
 		e.Detail = fmt.Sprintf("mode %04o → %04o", a.Mode, b.Mode)
 	}
 	if a.Digest == b.Digest {
@@ -131,6 +139,17 @@ func (e *reportEntry) compare(home *os.File) error {
 	if b.Kind == file {
 		newName = b.Source
 		newData, err = diffInput(unix.AT_FDCWD, b.Source, b)
+		if local && err != nil && !errors.Is(err, errLargeDiff) {
+			reason := "source unavailable"
+			if errors.Is(err, errChanged) {
+				reason = "source also changed"
+				if a.Kind == file && bytes.Equal(old, newData) {
+					reason = "source and local contents now match"
+				}
+			}
+			e.Detail = strings.TrimSpace(e.Detail + "  " + reason + "; original contents unavailable")
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -141,12 +160,17 @@ func (e *reportEntry) compare(home *os.File) error {
 			return nil
 		}
 	}
-	e.Diff = string(diff.Diff(oldName, old, newName, newData))
+	if local {
+		e.Diff = string(diff.Diff(newName, newData, oldName, old))
+	} else {
+		e.Diff = string(diff.Diff(oldName, old, newName, newData))
+	}
 	return nil
 }
 
 const maxDiffSize = 2 << 20
 
+var errChanged = errors.New("contents changed during diff")
 var errLargeDiff = errors.New("content differs (over 2 MiB)")
 
 // A file may have changed between hashing it and rendering its contents.
@@ -172,7 +196,7 @@ func diffInput(parent int, name string, expected object) ([]byte, error) {
 		return nil, err
 	}
 	if fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != expected.Digest {
-		return nil, fmt.Errorf("%s changed during diff", name)
+		return data, fmt.Errorf("%s: %w", name, errChanged)
 	}
 	return data, nil
 }

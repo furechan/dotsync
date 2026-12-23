@@ -13,16 +13,20 @@ import (
 
 var buildVersion = "dev"
 
-const help = `Usage: dotsync [options] <config>
-       dotsync --status [options]
-       dotsync --diff [options] <config>
-       dotsync --uninstall [options]
+const help = `Usage: dotsync install [options] [directory]
+       dotsync status [options]
+       dotsync diff [options]
+       dotsync uninstall [options]
 
-Sync all selected mappings. Omitting an extra can remove its owned files.
+  install    Apply dotsync.json from directory (default: current directory)
+  status     Check managed paths against the last deployment
+  diff       Show local edits using verified sources from the ledger
+  uninstall  Remove managed files from the selected home
 
-      --status           Compare managed paths to the ledger (no config or tags)
-      --diff             Show changes from installed files to selected sources
-      --uninstall        Remove all managed files in this home (no config or tags)
+Only install takes a directory or tags. Omitting a tag can remove its files.
+Place options before the directory. With no command, dotsync shows this help.
+
+      --diff             Preview the full install with unified diffs
   -n, --dry-run          Preview without writing or prompting
       --home DIR         Use DIR for files and state (default $HOME)
   -t, --tags LIST        Add comma-separated tags (repeatable)
@@ -46,13 +50,28 @@ func run(args []string, out, diagnostic io.Writer) int {
 }
 
 func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
-	flags := flag.NewFlagSet("dotsync", flag.ContinueOnError)
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+		fmt.Fprint(out, help)
+		return 0
+	}
+	if len(args) == 1 && args[0] == "--version" {
+		fmt.Fprintln(out, "dotsync", buildVersion)
+		return 0
+	}
+	command := args[0]
+	switch command {
+	case "install", "uninstall", "status", "diff":
+	default:
+		fmt.Fprintf(diagnostic, "dotsync: unknown command %q\n%s", command, help)
+		return 1
+	}
+	flags := flag.NewFlagSet("dotsync "+command, flag.ContinueOnError)
 	flags.SetOutput(diagnostic)
 	flags.Usage = func() {
 		fmt.Fprint(diagnostic, help)
 	}
 	var dry, verbose bool
-	var lazy, force, interactive, quiet, version bool
+	var lazy, force, interactive, quiet bool
 	for _, opt := range []struct {
 		names []string
 		ptr   *bool
@@ -62,7 +81,6 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		{[]string{"force", "f"}, &force, "approve file replacements, adoptions and deletions"},
 		{[]string{"interactive", "i"}, &interactive, "ask about file conflicts (default)"},
 		{[]string{"quiet", "q"}, &quiet, "suppress normal output"},
-		{[]string{"version"}, &version, "print version"},
 	} {
 		for _, name := range opt.names {
 			flags.BoolVar(opt.ptr, name, false, opt.help)
@@ -84,13 +102,14 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	for _, n := range []string{"verbose", "v"} {
 		flags.BoolVar(&verbose, n, false, "show unchanged paths")
 	}
-	statusOnly := flags.Bool("status", false, "compare home to ledger")
-	showDiff := flags.Bool("diff", false, "compare home to selected sources")
-	uninstall := flags.Bool("uninstall", false, "remove all managed files")
+	var installDiff bool
+	if command == "install" {
+		flags.BoolVar(&installDiff, "diff", false, "preview all installation changes")
+	}
 	home := flags.String("home", os.Getenv("HOME"), "installation home")
 	structured := flags.Bool("json", false, "emit the complete plan as JSON")
 	fold := flags.Bool("ignore-case", false, "override automatic case detection (true or false)")
-	if err := flags.Parse(args); err != nil {
+	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
@@ -102,24 +121,17 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 			overrideCase = true
 		}
 	})
-	if version {
-		fmt.Fprintln(out, "dotsync", buildVersion)
-		return 0
-	}
-	report := *statusOnly || *showDiff
-	if report {
-		if (*statusOnly && *showDiff) || *uninstall || interactive || lazy || force {
-			fmt.Fprintln(diagnostic, "dotsync: use --status or --diff alone without --uninstall or conflict modes")
-			return 1
-		}
-		dry = true
-	}
-	withoutConfig := *uninstall || *statusOnly
-	if withoutConfig && (flags.NArg() != 0 || len(tags) != 0) {
-		fmt.Fprintln(diagnostic, "dotsync: --status and --uninstall cannot be combined with a config or --tags")
+	report := command == "status" || command == "diff" || installDiff
+	if report && (interactive || lazy || force) {
+		fmt.Fprintln(diagnostic, "dotsync: read-only reports do not accept conflict modes")
 		return 1
 	}
-	if (!withoutConfig && flags.NArg() != 1) || *home == "" || (lazy && force) || (interactive && (lazy || force)) || (quiet && (verbose || *structured)) {
+	dry = dry || report
+	if command != "install" && (flags.NArg() != 0 || len(tags) != 0) {
+		fmt.Fprintf(diagnostic, "dotsync: %s does not accept a directory or tags\n", command)
+		return 1
+	}
+	if flags.NArg() > 1 || (flags.NArg() == 1 && flags.Arg(0) == "") || *home == "" || (lazy && force) || (interactive && (lazy || force)) || (quiet && (verbose || *structured)) {
 		flags.Usage()
 		return 1
 	}
@@ -137,14 +149,14 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	if !overrideCase {
 		*fold = detectFold(int(lock.Fd()))
 	}
-	request := planRequest{config: flags.Arg(0), tags: strings.Join(tags, ","), uninstall: *uninstall, status: *statusOnly}
+	request := planRequest{command: command, directory: flags.Arg(0), tags: strings.Join(tags, ",")}
 	plan, err := buildPlan(root, request, *fold, dry)
 	if err != nil {
 		fmt.Fprintln(diagnostic, "dotsync:", err)
 		return 1
 	}
 	if report {
-		code, err := writeReport(lock, plan, *showDiff, verbose, quiet, *structured, out)
+		code, err := writeReport(lock, plan, command, verbose, quiet, *structured, out)
 		if err != nil {
 			fmt.Fprintln(diagnostic, "dotsync:", err)
 			return 1
@@ -213,8 +225,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 }
 
 type planRequest struct {
-	config, tags      string
-	uninstall, status bool
+	command, directory, tags string
 }
 
 func buildPlan(home string, request planRequest, fold, dry bool) ([]*node, error) {
@@ -230,11 +241,19 @@ func buildPlan(home string, request planRequest, fold, dry bool) ([]*node, error
 		return nil, fmt.Errorf("expected home directory: %s", root)
 	}
 	t := tree{root, fold, map[string]*node{}}
-	if !request.uninstall && !request.status {
-		config, err := filepath.Abs(request.config)
+	if request.command == "install" {
+		directory, err := filepath.Abs(request.directory)
 		if err != nil {
 			return nil, err
 		}
+		info, err := os.Stat(directory)
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			return nil, fmt.Errorf("expected a directory containing dotsync.json: %s", directory)
+		}
+		config := filepath.Join(directory, "dotsync.json")
 		if err = t.discover(config, request.tags); err != nil {
 			return nil, fmt.Errorf("%s: %w", config, err)
 		}
@@ -242,8 +261,12 @@ func buildPlan(home string, request planRequest, fold, dry bool) ([]*node, error
 	if err = t.load(dry); err != nil {
 		return nil, fmt.Errorf("ledger: %w", err)
 	}
-	if request.status {
+	switch request.command {
+	case "status", "diff":
 		return t.status()
+	case "install", "uninstall":
+		return t.plan()
+	default:
+		return nil, fmt.Errorf("unknown command %q", request.command)
 	}
-	return t.plan()
 }

@@ -12,6 +12,8 @@ The [installer](docs/install.sh) downloads the latest binary from [GitHub Releas
 
 On macOS arm64 and Linux arm64 or amd64, the installer requires `curl` and either `sha256sum` or `shasum`. [Pin a release](docs/index.md#pin-a-release).
 
+**Development CLI.** The examples below use subcommands. The v0.2.0 release still uses the [previous syntax](https://github.com/furechan/dotsync/blob/v0.2.0/docs/cli.md). Run `dotsync --help` to check your version’s commands.
+
 ## Example dotfiles checkout
 
 Git and Zsh go on every machine. Mac and Orb use different AWS settings. SOPS is optional.
@@ -50,17 +52,19 @@ Each source directory mirrors the layout under `$HOME`. For example, `shared/git
 
 ### Preview and apply
 
+Run `dotsync install` inside the checkout or pass its directory after the options, as in `dotsync install --tags mac,sops ~/dotfiles`. The command looks for `dotsync.json` directly there. Running `dotsync` alone prints help.
+
 **Each run defines the whole installation.** Dropping a tag can delete files. Keep the checkout separate from the files you deploy.
 
 ```sh
 cd ~/dotfiles
-dotsync --dry-run --tags mac,sops dotsync.json
+dotsync install --dry-run --tags mac,sops
 ```
 
 Review the preview, especially deletions. To install Git, Zsh, Mac’s read-only AWS config, SSH and SOPS, run the same command without `--dry-run`.
 
 ```sh
-dotsync --tags mac,sops dotsync.json
+dotsync install --tags mac,sops
 ```
 
 On Orb, use `--tags orb` for Git, Zsh and Orb’s AWS config. Choose only one of `mac` and `orb` because both supply `~/.aws/config`.
@@ -71,30 +75,29 @@ From the same checkout, install into an empty directory and verify the next prev
 
 ```sh
 demo=$(mktemp -d)
-dotsync --home "$demo" --tags mac,sops dotsync.json
-dotsync --home "$demo" --tags mac,sops --dry-run --verbose dotsync.json
+dotsync install --home "$demo" --tags mac,sops
+dotsync install --home "$demo" --tags mac,sops --dry-run --verbose
 ```
 
 ## Check for changes
 
-The development build includes two [read-only reports](docs/cli.md#read-only-reports). Check `dotsync --help` for availability.
+Use the same disposable home for these [read-only reports](docs/cli.md#read-only-reports).
 
 ```sh
-dotsync --home "$demo" --status
-dotsync --home "$demo" --diff --tags mac,sops dotsync.json
+dotsync status --home "$demo"
+dotsync diff --home "$demo"
+dotsync install --home "$demo" --diff --tags mac,sops
 ```
 
-Use `--status` to find local edits since the last sync, even without the checkout. Use `--diff` with your usual config and tags to see the proposed changes line by line. After a pull, status can be clean while diff shows incoming updates. Both commands return 2 for differences, 0 for a clean report and 1 for errors.
+`status` lists local changes since deployment. `diff` shows local edits when the recorded source still matches the deployed contents. After a pull, `install --diff` also shows incoming changes. Reports return 2 for differences, 0 when clean and 1 for errors.
 
 ## Remove managed files
-
-The `--uninstall` flag requires dotsync v0.2.0 or later.
 
 Preview removal in the same disposable home, then apply it.
 
 ```sh
-dotsync --home "$demo" --uninstall --dry-run
-dotsync --home "$demo" --uninstall
+dotsync uninstall --home "$demo" --dry-run
+dotsync uninstall --home "$demo"
 ```
 
 Without `--home`, this targets **all files dotsync manages in your own home**. Uninstall reads the ownership ledger and needs no checkout, config or tags. It asks before deleting local edits. See [uninstall options](docs/cli.md#uninstall).
