@@ -139,7 +139,7 @@ dotsync diff --home "$demo"
 dotsync install --home "$demo" --diff
 ```
 
-`status` lists local changes since deployment. `diff` compares against the last deployed contents, even without the checkout. **The ledger stores plaintext copies of managed files.** After a pull, `install --diff` also shows incoming changes. Reports return 2 for differences, 0 when clean and 1 for errors.
+`status` lists local changes since deployment. `diff` compares against the last deployed contents, even without the checkout. **The ledger stores plaintext copies of managed files.** After a pull, `install --diff` also shows incoming changes. Redirect stdout to save a [unified text patch](docs/cli.md#read-only-reports). Actions and conflict diagnostics go to stderr. Reports return 2 for differences, 0 when clean and 1 for errors.
 
 ## Remove managed files
 

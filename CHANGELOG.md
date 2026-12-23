@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `install --diff` now writes unified text patches to stdout and sends action labels, conflicts and other diagnostics to stderr. Patch paths are relative to the selected home. JSON output and exit codes are unchanged.
+
 ## v0.5.0
 
 ### Upgrading from v0.4.0

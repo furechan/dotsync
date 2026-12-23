@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -48,6 +50,16 @@ func TestStatusWithoutCheckout(t *testing.T) {
 	}
 }
 
+func (f fixture) installDiff(t *testing.T, code int, opts ...string) (string, string) {
+	t.Helper()
+	var out, diag bytes.Buffer
+	argv := append([]string{"install", "--home", f.home, "--diff"}, opts...)
+	if got := cli(append(argv, filepath.Dir(f.config)), strings.NewReader(""), &out, &diag); got != code {
+		t.Fatalf("exit %d: %s", got, diag.String())
+	}
+	return out.String(), diag.String()
+}
+
 func TestDiff(t *testing.T) {
 	f := setup(t)
 	put(t, f.src+"/gone", "removed\n")
@@ -64,13 +76,22 @@ func TestDiff(t *testing.T) {
 	check(t, os.Chmod(f.src+"/mode", 0755))
 	put(t, f.src+"/binary", "secret\x00")
 	before := snapshot(t, f.home)
-	canonical, err := filepath.EvalSymlinks(f.src)
-	check(t, err)
-	got := f.sync(t, "", 2, "--diff")
-	for _, want := range []string{"--- " + f.home + "/base", "+++ " + canonical + "/base", "-installed\n+desired", "-removed", "+added", "mode 0644 → 0755", "binary files differ", "content changed"} {
+	got, diag := f.installDiff(t, 2)
+	for _, want := range []string{"--- a/base\n+++ b/base", "-installed\n+desired", "--- a/gone\n+++ /dev/null", "-removed", "--- /dev/null\n+++ b/new", "+added"} {
 		if !strings.Contains(got, want) {
-			t.Fatalf("missing %s in %s", want, got)
+			t.Fatalf("missing %q in %s", want, got)
 		}
+	}
+	for _, want := range []string{"CONFLICT", "REPLACE", "mode 0644 → 0755", "binary files differ", "content changed"} {
+		if !strings.Contains(diag, want) || strings.Contains(got, want) {
+			t.Fatalf("misplaced %q: stdout %q stderr %q", want, got, diag)
+		}
+	}
+	cmd := exec.Command("git", "apply", "--check")
+	cmd.Dir = f.home
+	cmd.Stdin = strings.NewReader(got)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("invalid patch: %v %s", err, msg)
 	}
 	if strings.Contains(got, "secret") || f.sync(t, "", 2, "--diff", "-q") != "" {
 		t.Fatal(got)
@@ -103,8 +124,8 @@ func TestDiffLink(t *testing.T) {
 	f := setup(t)
 	put(t, f.home+"/private", "hidden")
 	check(t, os.Symlink("private", f.home+"/base"))
-	got := f.sync(t, "", 2, "--diff")
-	if strings.Contains(got, "hidden") || !strings.Contains(got, "symlink") {
+	got, diag := f.installDiff(t, 2)
+	if got != "" || strings.Contains(diag, "hidden") || !strings.Contains(diag, "symlink") {
 		t.Fatal(got)
 	}
 }
@@ -112,8 +133,8 @@ func TestDiffLink(t *testing.T) {
 func TestDiffLargeInput(t *testing.T) {
 	f := setup(t)
 	put(t, f.src+"/base", strings.Repeat("x", maxDiffSize+1))
-	got := f.sync(t, "", 2, "--diff")
-	if len(got) > 1024 || !strings.Contains(got, "over 2 MiB") {
+	got, diag := f.installDiff(t, 2)
+	if got != "" || !strings.Contains(diag, "over 2 MiB") {
 		t.Fatal("expected summary for large input")
 	}
 }
@@ -131,4 +152,45 @@ func TestSourceOnlyChange(t *testing.T) {
 	f.sync(t, "", 0)
 	f.sync(t, "", 0, "--diff")
 	f.invoke(t, "", 0, "status")
+}
+
+func TestInstallPatchRoundTrip(t *testing.T) {
+	f := setup(t)
+	put(t, f.src+"/nested/file name", "one\ntwo\n")
+	put(t, f.src+"/gone", "obsolete\n")
+	put(t, f.src+"/mode", "no changes\n")
+	f.sync(t, "", 0)
+	check(t, os.Chmod(f.src+"/mode", 0755))
+	if got, diag := f.installDiff(t, 2, "--verbose"); got != "" || !strings.Contains(diag, "mode 0644 → 0755") || !strings.Contains(diag, "KEEP") {
+		t.Fatal(got, diag)
+	}
+	put(t, f.src+"/nested/file name", "updated\n")
+	put(t, f.src+"/base", "no final newline")
+	put(t, f.src+"/new", "new\n")
+	check(t, os.Remove(f.src+"/gone"))
+	patch, diag := f.installDiff(t, 2)
+	if !strings.HasPrefix(patch, "--- a/base\n+++ b/base\n@@ ") || strings.Contains(patch, f.home) || !strings.Contains(patch, "\\ No newline at end of file") {
+		t.Fatal(patch, diag)
+	}
+	cmd := exec.Command("git", "apply")
+	cmd.Dir = f.home
+	cmd.Stdin = strings.NewReader(patch)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v\n%s", output, err, patch)
+	}
+	for _, path := range []string{"/base", "/nested/file name", "/new"} {
+		if contents(t, f.home+path) != contents(t, f.src+path) {
+			t.Fatal(path)
+		}
+	}
+	if _, err := os.Stat(f.home + "/gone"); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	checkFile(t, f.home+"/mode", "no changes\n", 0644)
+	if out, diag := f.installDiff(t, 2, "--quiet"); out != "" || diag != "" {
+		t.Fatal(out, diag)
+	}
+	if _, diag := f.installDiff(t, 2, "--json"); diag != "" {
+		t.Fatal(diag)
+	}
 }

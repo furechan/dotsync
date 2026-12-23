@@ -33,7 +33,7 @@ dotsync install ~/dotfiles
 
 | Option | Effect |
 | --- | --- |
-| `--diff` | Preview all installation changes with unified text diffs. Only valid with `install`. |
+| `--diff` | Preview an installation with unified text diffs on stdout and actions on stderr. Only valid with `install`. |
 | `-n, --dry-run` | Preview without prompting or writing. |
 | `-t, --tags LIST` | Select tags when the config omits `tags_file`. `-t mac -t sops` equals `--tags mac,sops`. |
 | `--home DIR` | Use an existing directory for files and ownership records. Defaults to `$HOME`. |
@@ -64,6 +64,16 @@ dotsync install --diff ~/dotfiles
 **Local edits.** `diff` compares installed files with the most recent deployment snapshot without opening the checkout. Lines beginning with `-` show deployed contents and `+` lines show local edits. For older records without a snapshot, dotsync uses the recorded source only if its digest still matches. Otherwise it reports that the original contents are unavailable.
 
 **Deployment preview.** `install --diff` takes the same directory and tags as an install. It includes incoming changes, conflicts, ownership changes and deletions. Here `-` shows installed lines and `+` shows selected source lines. Use `install --dry-run` for actions without file contents.
+
+To save a unified diff for review, redirect stdout. Action labels, conflicts and diagnostics remain visible on stderr.
+
+```sh
+dotsync install --diff > changes.patch
+```
+
+The patch uses `a/` and `b/` paths relative to the selected home. It includes proposed text edits even when a conflict would stop installation. Run `git apply --check` from a disposable copy of the destination tree to check the patch. Use dotsync to deploy so conflict checks run and the ledger stays current.
+
+Mode changes, ownership updates, empty-file creation or deletion, and changes of object type have no text hunks. An empty patch can still accompany exit 2. Use `--json` for the full structured report on stdout.
 
 Missing files use `/dev/null` in diff headers. Binary files, invalid UTF-8, escape bytes and files larger than 2 MiB get summaries. Diff output can contain sensitive contents.
 

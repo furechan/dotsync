@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -50,7 +51,12 @@ type reportEntry struct {
 	Diff   string `json:"diff,omitempty"`
 }
 
-func writeReport(home *os.File, plan []*node, command string, verbose, quiet, structured bool, out io.Writer) (int, error) {
+func writeReport(home *os.File, plan []*node, command string, verbose, quiet, structured bool, out, diagnostic io.Writer) (int, error) {
+	patch := command == "install" && !structured
+	labels := out
+	if patch {
+		labels = diagnostic
+	}
 	code := 0
 	entries := make([]reportEntry, 0)
 	for _, n := range plan {
@@ -70,7 +76,7 @@ func writeReport(home *os.File, plan []*node, command string, verbose, quiet, st
 			e.Detail = fmt.Sprintf("%s → %s", n.Owned.Kind, n.Actual.Kind)
 		}
 		if command != "status" && n.Action != "KEEP" && n.Action != "BLOCK" {
-			if err := e.compare(home, command == "diff"); errors.Is(err, errLargeDiff) {
+			if err := e.compare(home, command == "diff", patch); errors.Is(err, errLargeDiff) {
 				e.Detail = strings.TrimSpace(e.Detail + "  " + err.Error())
 			} else if err != nil {
 				return 1, fmt.Errorf("%s: %w", n.Path, err)
@@ -81,6 +87,9 @@ func writeReport(home *os.File, plan []*node, command string, verbose, quiet, st
 			continue
 		}
 		line := fmt.Sprintf("%-9s %s", n.Action, n.Path)
+		if patch && n.unresolved() {
+			line = fmt.Sprintf("CONFLICT  %s (%s)", n.Path, n.Action)
+		}
 		if n.Override {
 			line += "  OVERRIDE"
 		}
@@ -90,7 +99,7 @@ func writeReport(home *os.File, plan []*node, command string, verbose, quiet, st
 		if e.Detail != "" {
 			line += "  " + e.Detail
 		}
-		if _, err := fmt.Fprintln(out, line); err != nil {
+		if _, err := fmt.Fprintln(labels, line); err != nil {
 			return 1, err
 		}
 		if e.Diff != "" {
@@ -105,7 +114,7 @@ func writeReport(home *os.File, plan []*node, command string, verbose, quiet, st
 	return code, nil
 }
 
-func (e *reportEntry) compare(home *os.File, local bool) error {
+func (e *reportEntry) compare(home *os.File, local, patch bool) error {
 	a, b := e.Actual, e.Desired
 	if local {
 		// Local diffs use the last deployment as the old side.
@@ -115,6 +124,10 @@ func (e *reportEntry) compare(home *os.File, local bool) error {
 		}
 	}
 	if a.Kind != file && b.Kind != file {
+		return nil
+	}
+	// A text patch cannot represent changes of object type.
+	if patch && ((a.Kind != file && a.Kind != missing) || (b.Kind != file && b.Kind != missing)) {
 		return nil
 	}
 	if !local && a.Kind == file && b.Kind == file && a.Mode != b.Mode {
@@ -172,12 +185,38 @@ func (e *reportEntry) compare(home *os.File, local bool) error {
 			return nil
 		}
 	}
-	if local {
+	if patch {
+		rel, err := filepath.Rel(home.Name(), e.Path)
+		if err != nil {
+			return err
+		}
+		if a.Kind == file {
+			oldName = patchLabel("a/" + rel)
+		}
+		if b.Kind == file {
+			newName = patchLabel("b/" + rel)
+		}
+		// Drop the library's optional command preamble.
+		_, body, _ := bytes.Cut(diff.Diff(oldName, old, newName, newData), []byte("\n"))
+		e.Diff = string(body)
+	} else if local {
 		e.Diff = string(diff.Diff(newName, newData, oldName, old))
 	} else {
 		e.Diff = string(diff.Diff(oldName, old, newName, newData))
 	}
 	return nil
+}
+
+// Keep unusual filenames from introducing new headers. A tab separates
+// filenames containing spaces from the optional unified diff timestamp.
+func patchLabel(name string) string {
+	if !strconv.CanBackquote(name) || strings.ContainsAny(name, "\t\\\"") {
+		return strconv.Quote(name)
+	}
+	if strings.Contains(name, " ") {
+		return name + "\t"
+	}
+	return name
 }
 
 const maxDiffSize = 2 << 20

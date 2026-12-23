@@ -39,7 +39,7 @@ Use either --tags or tags_file. Dropping a tag can remove files.
 Place options before paths. Relative paths start in the working directory.
 File commands must target a path inside the selected home.
 
-      --diff             Preview the full install with unified diffs
+      --diff             Preview install: unified diffs on stdout, actions on stderr
   -n, --dry-run          Preview without writing or prompting
       --home DIR         Use DIR for files and state (default $HOME)
   -t, --tags LIST        Select comma-separated tags (repeatable)
@@ -229,7 +229,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		classifyPlan(plan, command)
 	}
 	if report {
-		code, err := writeReport(lock, plan, command, verbose, quiet, *structured, out)
+		code, err := writeReport(lock, plan, command, verbose, quiet, *structured, out, diagnostic)
 		if err != nil {
 			fmt.Fprintln(diagnostic, "dotsync:", err)
 			return 1
