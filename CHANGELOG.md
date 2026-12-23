@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add structured `conflicts`, `source_changed` and `destination_changed` fields to JSON plans and reports. See [Resolving conflicts](docs/resolution.md) for the agent workflow.
+
 - Add `adopt` to copy local contents to the existing source recorded in the ledger. It preserves source permissions and leaves the ledger untouched. No checkout configuration or tags are loaded.
 - **Ownership change.** Install now automatically records matching files as `FAST-FORWARD`, including previously unmanaged files. Both contents and desired permissions must match. These files become eligible for cleanup and uninstall.
 - Add `restore --mode` and `restore --content` to restore one part of a deployed file while preserving the other.

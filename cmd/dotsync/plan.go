@@ -21,14 +21,16 @@ type node struct {
 	Owned   object `json:"owned"`
 	Actual  object `json:"actual"`
 	decision
-	parent         bool
-	hasSnapshot    bool
-	snapshot       *[]byte
-	Override       bool    `json:"override,omitempty"`
-	pendingDeletes []*node // Child removals awaiting conflict resolution.
-	recordPath     string  // Original spelling of the SQLite primary key.
-	Result         string  `json:"result,omitempty"`
-	Error          string  `json:"error,omitempty"`
+	SourceChanged      *bool `json:"source_changed"`
+	DestinationChanged *bool `json:"destination_changed"`
+	parent             bool
+	hasSnapshot        bool
+	snapshot           *[]byte
+	Override           bool    `json:"override,omitempty"`
+	pendingDeletes     []*node // Child removals awaiting conflict resolution.
+	recordPath         string  // Original spelling of the SQLite primary key.
+	Result             string  `json:"result,omitempty"`
+	Error              string  `json:"error,omitempty"`
 }
 
 type tree struct {
@@ -200,7 +202,7 @@ func (t *tree) inspectNodes() ([]*node, error) {
 	for _, n := range nodes {
 		parent := t.nodes[t.key(filepath.Dir(n.Path))]
 		if parent != nil && parent.Action == "BLOCK" {
-			n.decision = decision{"BLOCK", "cannot inspect through " + parent.Path}
+			n.decision = block("parent", "cannot inspect through "+parent.Path)
 			continue
 		}
 		if parent != nil && parent.Actual.Kind != dir {
@@ -212,7 +214,7 @@ func (t *tree) inspectNodes() ([]*node, error) {
 		}
 		n.Actual = actual
 		if n.parent && actual.Kind == link {
-			n.decision = decision{"BLOCK", "symlink blocks parent directory"}
+			n.decision = block("symlink_parent", "symlink blocks parent directory")
 			continue
 		}
 		if n.parent && actual.Kind == dir {
@@ -220,7 +222,7 @@ func (t *tree) inspectNodes() ([]*node, error) {
 				if !denied(err) {
 					return nil, err
 				}
-				n.decision = decision{"BLOCK", err.Error()}
+				n.decision = block("access", err.Error())
 			}
 		}
 	}
@@ -276,7 +278,7 @@ func (t *tree) plan() ([]*node, error) {
 			var err error
 			empty, err = t.emptyAfterDeletes(n)
 			if denied(err) {
-				n.decision = decision{"BLOCK", "cannot list directory: " + err.Error()}
+				n.decision = block("access", "cannot list directory: "+err.Error())
 				continue
 			}
 			if err != nil {
@@ -288,7 +290,7 @@ func (t *tree) plan() ([]*node, error) {
 			if !denied(err) {
 				return nil, err
 			}
-			n.decision = decision{"BLOCK", err.Error()}
+			n.decision = decision{Action: "BLOCK", Conflict: err.Error(), Conflicts: append(n.Conflicts, "access")}
 		}
 	}
 	// A child below a conflicting parent cannot be deployed independently.
@@ -297,7 +299,7 @@ func (t *tree) plan() ([]*node, error) {
 	for _, n := range nodes {
 		p := t.nodes[t.key(filepath.Dir(n.Path))]
 		if p != nil && p.Conflict != "" && p.Actual.Kind != dir {
-			n.decision = decision{"BLOCK", "parent conflict at " + p.Path}
+			n.decision = block("parent", "parent conflict at "+p.Path)
 		}
 		if n.Action == "IGNORE" {
 			continue

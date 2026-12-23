@@ -225,6 +225,9 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		fmt.Fprintln(diagnostic, "dotsync:", err)
 		return 1
 	}
+	if *structured {
+		classifyPlan(plan, command)
+	}
 	if report {
 		code, err := writeReport(lock, plan, command, verbose, quiet, *structured, out)
 		if err != nil {

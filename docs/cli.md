@@ -215,7 +215,7 @@ dotsync install --dry-run --json
 
 Use both flags for a read-only preview. `--json` alone can apply changes. Prompts and errors go to stderr. Capture both streams separately.
 
-For automated diagnosis, check entries with a nonempty `conflict` and no matching `override`. Compare `actual` with `owned` to identify local edits and with `desired` to understand the proposed operation. Use `dotsync diff --json` for local content changes or `dotsync install --diff --json` for incoming changes. These diffs can include sensitive file contents.
+For [automated diagnosis](resolution.md), check entries with a nonempty `conflicts` array and no matching `override`. Compare `actual` with `owned` to identify local edits and with `desired` to understand the proposed operation. Use `dotsync diff --json` for local content changes or `dotsync install --diff --json` for incoming changes. These diffs can include sensitive file contents.
 
 If resolution stops the plan, all entries have `result` set to `aborted`. This includes unaffected paths. If execution fails on a path, that entry has `result` set to `failed` and an `error` message. Earlier operations can already have taken effect. Errors before a plan exists, such as invalid TOML, are reported on stderr without a JSON plan.
 
@@ -228,10 +228,27 @@ On exit code `0` or `2`, stdout contains a JSON array including unchanged paths.
 | `action` | [Proposed operation](behavior.md#reconciliation-matrix) or the status of a managed path |
 | `detail` | Explanation of a reported difference, when available |
 | `diff` | Unified text changes for a file, when available |
-| `conflict` | Reason for a conflict, when present |
+| `conflict` | Human-readable reason for a conflict, when present |
+| `conflicts` | Machine-readable reason codes, or an empty array for a conflict-free entry |
+| `source_changed` | Whether the desired kind, source path, digest or deployed mode differs from the ledger. Only available for install plans with an ownership record. |
+| `destination_changed` | Whether the observed kind, digest or mode differs from the ledger. Requires an ownership record and an observable destination. |
 | `override` | `true` when the pending approval matches this install action |
 | `result` | `aborted`, `ok`, `skipped`, `failed` or `unmanaged` for parents created during ledger setup. Absent for previews and pending operations. |
 | `error` | Execution error for a failed path, when available. |
+
+### Conflict codes
+
+Both change flags refer to the state **before execution** and are `null` when unavailable. A missing file with an existing ledger record counts as changed. An empty conflict array can accompany changes, including `FAST-FORWARD`. Local reports use actions such as `MODIFIED` or `MISSING` to report drift. File commands return their own action summaries.
+
+| Code | Meaning |
+| --- | --- |
+| `content`, `mode` | Installed bytes or permission bits differ from the ownership record. Both codes can occur together. |
+| `unmanaged` | Existing object has no ownership record and conflicts with the requested installation. |
+| `type` | Destination kind differs from its ownership record. |
+| `symlink_parent` | A required directory is a symlink. |
+| `parent` | An ancestor blocks this path. Inspect the ancestor first. |
+| `access` | Required directory access is unavailable. |
+| `nonempty_directory` | Replacing a directory would leave children behind. |
 
 ## Exit status
 

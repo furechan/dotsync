@@ -149,6 +149,7 @@ Uninstall before switching to a different source directory. Without `--home`, th
 
 ## Documentation
 
+- [Resolving conflicts](docs/resolution.md) for agents and interactive troubleshooting
 - [CLI reference](docs/cli.md) for flags, configuration and scripting
 - [Behavior](docs/behavior.md) for conflicts, ownership and cleanup
 - [Design](docs/design.md) for planning, file replacement and recovery
