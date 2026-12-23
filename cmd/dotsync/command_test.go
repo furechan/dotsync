@@ -19,8 +19,8 @@ func TestExplicitInstall(t *testing.T) {
 		t.Fatal(out.String(), diag.String())
 	}
 	for _, args := range [][]string{
-		{"dotsync.json"}, {"--uninstall"}, {"--status"}, {"--diff"},
-		{"install", "dotsync.json"}, {"install", "missing"}, {"install", ".", "."},
+		{"dotsync.toml"}, {"--uninstall"}, {"--status"}, {"--diff"},
+		{"install", "dotsync.toml"}, {"install", "missing"}, {"install", ".", "."},
 		{"install", "--tags", "bad"}, {"uninstall", "."}, {"diff", "."},
 	} {
 		if run(args, &out, &diag) != 1 {
@@ -73,17 +73,16 @@ func TestLocalDiff(t *testing.T) {
 		t.Fatal(got)
 	}
 	put(t, f.src+"/base", "upstream\n")
-	got = f.invoke(t, "", 2, "diff")
-	if !strings.Contains(got, "source also changed") || strings.Contains(got, "upstream") {
-		t.Fatal(got)
+	if after := f.invoke(t, "", 2, "diff"); after != got {
+		t.Fatal(after)
 	}
 	put(t, f.src+"/base", "local\n")
-	if got = f.invoke(t, "", 2, "diff"); !strings.Contains(got, "source and local contents now match") {
-		t.Fatal(got)
+	if after := f.invoke(t, "", 2, "diff"); after != got {
+		t.Fatal(after)
 	}
 	check(t, os.RemoveAll(f.src))
-	if got = f.invoke(t, "", 2, "diff"); !strings.Contains(got, "source unavailable") {
-		t.Fatal(got)
+	if after := f.invoke(t, "", 2, "diff"); after != got {
+		t.Fatal(after)
 	}
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal("diff changed home")

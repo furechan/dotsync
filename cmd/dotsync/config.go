@@ -2,52 +2,81 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+
+	"github.com/pelletier/go-toml/v2"
 )
 
 type mapping struct {
-	Src      string   `json:"src"`
-	Dest     string   `json:"dest"`
-	Tags     []string `json:"tags"`
-	Readonly bool     `json:"readonly"`
+	Src      string   `toml:"src"`
+	Dest     string   `toml:"dest"`
+	Tags     []string `toml:"tags"`
+	Readonly bool     `toml:"readonly"`
 }
 
-func (t *tree) discover(config, tags string) error {
-	data, err := os.ReadFile(config)
+type config struct {
+	TagsFile *string   `toml:"tags_file"`
+	Mappings []mapping `toml:"mappings"`
+}
+
+func (t *tree) discover(path string, request *planRequest) error {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	var mappings []mapping
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if err = d.Decode(&mappings); err != nil {
+	var cfg config
+	if err = toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&cfg); err != nil {
 		return err
 	}
-	if d.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("unexpected data after configuration")
-	}
 	selected := map[string]bool{}
-	if tags != "" {
-		for _, tag := range strings.Split(tags, ",") {
-			if strings.TrimSpace(tag) == "" {
+	if cfg.TagsFile != nil {
+		name := *cfg.TagsFile
+		if strings.TrimSpace(name) == "" {
+			return fmt.Errorf("tags_file cannot be empty")
+		}
+		if !filepath.IsAbs(name) {
+			name = filepath.Join(request.directory, name)
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			return fmt.Errorf("tags_file: %w", err)
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			tag, _, _ := strings.Cut(line, "#")
+			tag = strings.TrimSpace(tag)
+			if tag == "" {
+				continue
+			}
+			if strings.ContainsAny(tag, ", \t") {
+				return fmt.Errorf("%s:%d: expected one tag per line", name, i+1)
+			}
+			selected[tag] = false
+		}
+	}
+	if request.tags != "" {
+		for _, tag := range strings.Split(request.tags, ",") {
+			tag = strings.TrimSpace(tag)
+			if tag == "" {
 				return fmt.Errorf("empty tag")
 			}
 			selected[tag] = false
 		}
 	}
 	hasActive := false
-	for _, m := range mappings {
+	for _, m := range cfg.Mappings {
 		if m.Src == "" {
 			return fmt.Errorf("mapping requires src")
 		}
 		active := len(m.Tags) == 0
 		for _, tag := range m.Tags {
+			if strings.TrimSpace(tag) == "" || strings.ContainsAny(tag, ",# \t\r\n") {
+				return fmt.Errorf("invalid mapping tag %q", tag)
+			}
 			if _, ok := selected[tag]; ok {
 				active = true
 				selected[tag] = true
@@ -58,7 +87,7 @@ func (t *tree) discover(config, tags string) error {
 		}
 		hasActive = true
 		if !filepath.IsAbs(m.Src) {
-			m.Src = filepath.Join(filepath.Dir(config), m.Src)
+			m.Src = filepath.Join(request.directory, m.Src)
 		}
 		if !filepath.IsAbs(m.Dest) {
 			m.Dest = filepath.Join(t.home, m.Dest)
@@ -67,11 +96,14 @@ func (t *tree) discover(config, tags string) error {
 			return err
 		}
 	}
+	request.effectiveTags = make([]string, 0, len(selected))
 	for tag, found := range selected {
 		if !found {
 			return fmt.Errorf("unknown tag %q", tag)
 		}
+		request.effectiveTags = append(request.effectiveTags, tag)
 	}
+	sort.Strings(request.effectiveTags)
 	if !hasActive {
 		return fmt.Errorf("no active mappings")
 	}

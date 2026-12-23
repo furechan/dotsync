@@ -15,8 +15,8 @@ The [read-only reports](cli.md#read-only-reports) compare different states.
 | --- | --- | --- | --- |
 | Only the source changed | Clean | Clean | Incoming edits |
 | Only the installed file changed | Modified | Local edits | Proposed replacement with conflict |
-| Both files changed differently | Modified | Original unavailable | Current files compared with conflict |
-| An installed file disappeared | Missing | Deleted lines if source is unchanged | Copy from the source |
+| Both files changed differently | Modified | Local edits against the snapshot | Current files compared with conflict |
+| An installed file disappeared | Missing | Deleted lines from the snapshot | Copy from the source |
 | A source file disappeared | Clean | Clean | Delete the managed copy |
 
 ## Reconciliation matrix
@@ -47,6 +47,10 @@ An existing file with no ownership record always conflicts. So does an owned fil
 | `DELETE` | Remove an obsolete file or link at a previously owned path. |
 
 Declining or using `--lazy` leaves the file in place and releases ownership. If you later remove the mapping, dotsync leaves that file alone. A dry run never changes ownership.
+
+## Switching checkouts
+
+The first install records the canonical source directory. Future installs and their previews reject a different directory even with `--force`. [Uninstall](cli.md#uninstall) before changing checkouts. Changes to the tags or mappings within that directory are allowed.
 
 ## Dropping a tag
 

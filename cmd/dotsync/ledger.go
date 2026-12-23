@@ -58,7 +58,7 @@ func findLedger(directory string, requireClosed bool) (string, error) {
 
 // Previews use immutable mode to avoid creating sidecars. A writer may
 // let SQLite recover a rollback journal left by an interrupted operation.
-func (t *tree) load(dry bool) error {
+func (t *tree) load(dry bool, request *planRequest) error {
 	path := t.home
 	for _, name := range strings.Split(stateDir, "/") {
 		path = filepath.Join(path, name)
@@ -90,10 +90,25 @@ func (t *tree) load(dry bool) error {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version != 1 {
+	content := "0"
+	switch version {
+	case 1:
+		// Read legacy records without upgrading on preview.
+	case 2:
+		content = "content IS NOT NULL"
+		var root string
+		err = db.QueryRow("SELECT source_root FROM installation WHERE id=1").Scan(&root)
+		if err != nil && err != sql.ErrNoRows {
+			return err
+		}
+		request.bound = err == nil
+		if request.bound && request.command == "install" && request.directory != root {
+			return fmt.Errorf("home is managed by %s, cannot install from %s. Run dotsync uninstall first", root, request.directory)
+		}
+	default:
 		return fmt.Errorf("unsupported ledger version %d", version)
 	}
-	rows, err := db.Query("SELECT path,kind,source,digest,mode FROM objects ORDER BY path")
+	rows, err := db.Query("SELECT path,kind,source,digest,mode," + content + " FROM objects ORDER BY path")
 	if err != nil {
 		return err
 	}
@@ -103,7 +118,8 @@ func (t *tree) load(dry bool) error {
 		var obj object
 		var source, digest sql.NullString
 		var mode sql.NullInt64
-		if err = rows.Scan(&dst, &obj.Kind, &source, &digest, &mode); err != nil {
+		var hasSnapshot bool
+		if err = rows.Scan(&dst, &obj.Kind, &source, &digest, &mode, &hasSnapshot); err != nil {
 			return err
 		}
 		switch obj.Kind {
@@ -125,9 +141,13 @@ func (t *tree) load(dry bool) error {
 		if err = t.add(dst, obj, false); err != nil {
 			return err
 		}
+		t.entry(dst).hasSnapshot = hasSnapshot
 	}
 	return rows.Err()
 }
+
+//go:embed ledger_v1.sql
+var initialSchema string
 
 //go:embed ledger.sql
 var schema string
@@ -171,6 +191,13 @@ func openWriter(home string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	if info, err := os.Stat(path); err != nil {
+		return nil, err
+	} else if info.Mode().Perm() != 0700 {
+		if err = os.Chmod(path, 0700); err != nil {
+			return nil, err
+		}
+	}
 	path = filepath.Join(path, ledgerName)
 	if existing != "" && existing != path {
 		if err = os.Rename(existing, path); err != nil {
@@ -194,18 +221,25 @@ func openWriter(home string) (*sql.DB, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("invalid ledger file %s", path)
 	}
-	uri := url.URL{Scheme: "file", Path: path, RawQuery: "mode=rw&_pragma=synchronous(FULL)"}
+	if info.Mode().Perm() != 0600 {
+		if err = os.Chmod(path, 0600); err != nil {
+			return nil, err
+		}
+	}
+	uri := url.URL{Scheme: "file", Path: path, RawQuery: "mode=rw&_pragma=synchronous(FULL)&_pragma=secure_delete(ON)"}
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
 	if fresh {
-		_, err = db.Exec("BEGIN;" + schema + "COMMIT;")
+		_, err = db.Exec("BEGIN;" + initialSchema + schema + "COMMIT;")
 	} else {
 		var version int
 		err = db.QueryRow("PRAGMA user_version").Scan(&version)
-		if err == nil && version != 1 {
+		if err == nil && version == 1 {
+			_, err = db.Exec("BEGIN;" + schema + "COMMIT;")
+		} else if err == nil && version != 2 {
 			err = fmt.Errorf("unsupported ledger version %d", version)
 		}
 	}
@@ -217,7 +251,7 @@ func openWriter(home string) (*sql.DB, error) {
 }
 
 // Each statement commits independently, including the removal half of a conversion.
-func record(db *sql.DB, n *node, obj object) error {
+func record(db *sql.DB, n *node, obj object, content []byte) error {
 	path := n.recordPath
 	if path == "" {
 		path = n.Path
@@ -229,7 +263,7 @@ func record(db *sql.DB, n *node, obj object) error {
 	case dir:
 		_, err = db.Exec("INSERT OR REPLACE INTO objects(path,kind) VALUES(?, 'directory')", path)
 	case file:
-		_, err = db.Exec("INSERT OR REPLACE INTO objects(path,kind,source,digest,mode) VALUES(?,'file',?,?,?)", path, obj.Source, obj.Digest, obj.Mode)
+		_, err = db.Exec("INSERT OR REPLACE INTO objects(path,kind,source,digest,mode,content) VALUES(?,'file',?,?,?,?)", path, obj.Source, obj.Digest, obj.Mode, content)
 	default:
 		return fmt.Errorf("invalid ownership type %q", obj.Kind)
 	}
@@ -237,4 +271,48 @@ func record(db *sql.DB, n *node, obj object) error {
 		return fmt.Errorf("commit ownership: %w", err)
 	}
 	return nil
+}
+
+// Reserve a new home before changing files so partial deployments cannot be
+// taken over by a different checkout. The tags describe the last completed run.
+func bindHome(db *sql.DB, request planRequest) error {
+	_, err := db.Exec("INSERT INTO installation(id,source_root,tags) VALUES(1,?,?)", request.directory, strings.Join(request.effectiveTags, ","))
+	return err
+}
+
+func finishDeployment(db *sql.DB, request planRequest, changed bool) error {
+	if request.command == "uninstall" {
+		_, err := db.Exec("DELETE FROM installation WHERE NOT EXISTS (SELECT 1 FROM objects)")
+		return err
+	}
+	tags := strings.Join(request.effectiveTags, ",")
+	_, err := db.Exec("UPDATE installation SET tags=?, installed_at=CURRENT_TIMESTAMP WHERE tags<>? OR ?", tags, tags, changed)
+	return err
+}
+
+// Only local text diffs need snapshot bytes. Limit reads even for large blobs.
+func storedContent(home, path string) ([]byte, error) {
+	ledger, err := findLedger(filepath.Join(home, stateDir), true)
+	if err != nil {
+		return nil, err
+	}
+	if ledger == "" {
+		return nil, fmt.Errorf("missing ledger")
+	}
+	uri := url.URL{Scheme: "file", Path: ledger, RawQuery: "mode=ro&immutable=1"}
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	var data []byte
+	var length int
+	err = db.QueryRow("SELECT length(content), CASE WHEN length(content)<=? THEN content END FROM objects WHERE path=?", maxDiffSize, path).Scan(&length, &data)
+	if err != nil {
+		return nil, err
+	}
+	if length > maxDiffSize {
+		return nil, errLargeDiff
+	}
+	return data, nil
 }

@@ -18,12 +18,13 @@ const help = `Usage: dotsync install [options] [directory]
        dotsync diff [options]
        dotsync uninstall [options]
 
-  install    Apply dotsync.json from directory (default: current directory)
+  install    Apply dotsync.toml from directory (default: current directory)
   status     Check managed paths against the last deployment
-  diff       Show local edits using verified sources from the ledger
+  diff       Show local edits against deployed snapshots
   uninstall  Remove managed files from the selected home
 
-Only install takes a directory or tags. Omitting a tag can remove its files.
+Only install takes a directory or tags. Each home is bound to one checkout.
+--tags adds to tags_file. Dropping a tag can remove files.
 Place options before the directory. With no command, dotsync shows this help.
 
       --diff             Preview the full install with unified diffs
@@ -150,7 +151,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		*fold = detectFold(int(lock.Fd()))
 	}
 	request := planRequest{command: command, directory: flags.Arg(0), tags: strings.Join(tags, ",")}
-	plan, err := buildPlan(root, request, *fold, dry)
+	plan, err := buildPlan(root, &request, *fold, dry)
 	if err != nil {
 		fmt.Fprintln(diagnostic, "dotsync:", err)
 		return 1
@@ -165,7 +166,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	}
 	if !dry {
 		if err = resolve(plan, lazy, force, input, diagnostic); err == nil {
-			err = execute(lock, plan)
+			err = execute(lock, plan, request)
 		}
 		if err != nil {
 			fmt.Fprintln(diagnostic, "dotsync:", err)
@@ -226,9 +227,11 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 
 type planRequest struct {
 	command, directory, tags string
+	effectiveTags            []string
+	bound                    bool
 }
 
-func buildPlan(home string, request planRequest, fold, dry bool) ([]*node, error) {
+func buildPlan(home string, request *planRequest, fold, dry bool) ([]*node, error) {
 	root, err := filepath.Abs(home)
 	if err != nil {
 		return nil, err
@@ -246,19 +249,24 @@ func buildPlan(home string, request planRequest, fold, dry bool) ([]*node, error
 		if err != nil {
 			return nil, err
 		}
+		directory, err = filepath.EvalSymlinks(directory)
+		if err != nil {
+			return nil, err
+		}
+		request.directory = directory
 		info, err := os.Stat(directory)
 		if err != nil {
 			return nil, err
 		}
 		if !info.IsDir() {
-			return nil, fmt.Errorf("expected a directory containing dotsync.json: %s", directory)
+			return nil, fmt.Errorf("expected a directory containing dotsync.toml: %s", directory)
 		}
-		config := filepath.Join(directory, "dotsync.json")
-		if err = t.discover(config, request.tags); err != nil {
+		config := filepath.Join(directory, "dotsync.toml")
+		if err = t.discover(config, request); err != nil {
 			return nil, fmt.Errorf("%s: %w", config, err)
 		}
 	}
-	if err = t.load(dry); err != nil {
+	if err = t.load(dry, request); err != nil {
 		return nil, fmt.Errorf("ledger: %w", err)
 	}
 	switch request.command {

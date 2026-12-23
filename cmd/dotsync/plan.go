@@ -22,6 +22,7 @@ type node struct {
 	Actual  object `json:"actual"`
 	decision
 	parent         bool
+	hasSnapshot    bool
 	pendingDeletes []*node // Child removals awaiting conflict resolution.
 	recordPath     string  // Original spelling of the SQLite primary key.
 	Result         string  `json:"result,omitempty"`

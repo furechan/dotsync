@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.0
+
+- **Breaking configuration change.** Convert `dotsync.json` to `dotsync.toml` before installing. The CLI still supports JSON output. See the [migration guide](docs/cli.md#upgrading-from-v030).
+- Declare an optional `tags_file` in TOML. When declared, the file must be readable. Command-line tags add to its selection.
+- Bind each installation home to one canonical checkout. Run `dotsync uninstall` before switching checkouts. The ledger records the effective tags without reusing them.
+- Save the last deployed bytes in the private SQLite ledger. `dotsync diff` can show local edits even after the checkout changes or disappears. The ledger stores file contents in plaintext.
+- Existing ledgers migrate on the next write. Run the first install from the original checkout. Older releases cannot read the upgraded schema.
+
 ## v0.3.0
 
 - **Breaking CLI change.** Use `dotsync install [options] [directory]` and `dotsync uninstall`. Replace file arguments with the directory containing `dotsync.json`. The default is the current directory. Running `dotsync` alone prints help.

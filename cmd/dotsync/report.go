@@ -105,8 +105,7 @@ func writeReport(home *os.File, plan []*node, command string, verbose, quiet, st
 func (e *reportEntry) compare(home *os.File, local bool) error {
 	a, b := e.Actual, e.Desired
 	if local {
-		// The ledger has no contents. Only a matching source can stand in
-		// for the deployed bytes. A missing local file is a deletion.
+		// Local diffs use the last deployment as the old side.
 		b = e.Owned
 		if b.Kind != file || (a.Kind != file && a.Kind != missing) {
 			return nil
@@ -136,7 +135,17 @@ func (e *reportEntry) compare(home *os.File, local bool) error {
 			return err
 		}
 	}
-	if b.Kind == file {
+	if local && e.hasSnapshot {
+		newName = "deployed:" + e.Path
+		newData, err = storedContent(home.Name(), e.recordPath)
+		if err != nil {
+			return err
+		}
+		if fmt.Sprintf("sha256:%x", sha256.Sum256(newData)) != b.Digest {
+			return errors.New("ledger snapshot does not match digest")
+		}
+	} else if b.Kind == file {
+		// Pre-v2 records can only use a verified original source.
 		newName = b.Source
 		newData, err = diffInput(unix.AT_FDCWD, b.Source, b)
 		if local && err != nil && !errors.Is(err, errLargeDiff) {

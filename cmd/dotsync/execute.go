@@ -182,29 +182,37 @@ func sameDevice(staging, destination int) error {
 	return nil
 }
 
-func stage(fd int, want object) error {
+// Use the same verified bytes for publication and the ledger snapshot.
+func sourceBytes(want object) ([]byte, error) {
 	src, err := os.OpenFile(want.Source, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer src.Close()
 	info, err := src.Stat()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return errors.New("source is no longer a regular file")
+		return nil, errors.New("source is no longer a regular file")
 	}
+	data, err := io.ReadAll(src)
+	if err != nil {
+		return nil, err
+	}
+	if fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != want.Digest {
+		return nil, errors.New("source changed after planning")
+	}
+	return data, nil
+}
+
+func stage(fd int, want object, data []byte) error {
 	raw, err := unix.Openat(fd, pending, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return err
 	}
 	f := os.NewFile(uintptr(raw), pending)
-	h := sha256.New()
-	_, err = io.Copy(io.MultiWriter(f, h), src)
-	if err == nil && fmt.Sprintf("sha256:%x", h.Sum(nil)) != want.Digest {
-		err = errors.New("source changed after planning")
-	}
+	_, err = f.Write(data)
 	if err == nil {
 		err = f.Chmod(os.FileMode(want.Mode))
 	}
@@ -226,9 +234,9 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 		if n.Owned.Kind == missing {
 			return nil
 		}
-		return record(db, n, object{})
+		return record(db, n, object{}, nil)
 	}
-	if n.Action == "KEEP" && n.Desired.Source == n.Owned.Source {
+	if n.Action == "KEEP" && n.Desired.Source == n.Owned.Source && (n.Desired.Kind != file || n.hasSnapshot) {
 		return nil
 	}
 	fd, err := parentFD(home, n.Path)
@@ -237,11 +245,18 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 	}
 	defer unix.Close(fd)
 	name := filepath.Base(n.Path)
+	var content []byte
+	if n.Desired.Kind == file {
+		content, err = sourceBytes(n.Desired)
+		if err != nil {
+			return err
+		}
+	}
 	if n.Desired.Kind == file && (n.Action == "COPY" || n.Action == "REPLACE" || n.Action == "CONVERT") {
 		if err = sameDevice(staging, fd); err != nil {
 			return err
 		}
-		if err = stage(staging, n.Desired); err != nil {
+		if err = stage(staging, n.Desired, content); err != nil {
 			return err
 		}
 		defer func() {
@@ -263,11 +278,11 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 			// An unrelated child may have appeared since the emptiness check.
 			if n.Actual.Kind == dir && n.Action == "DELETE" && (errors.Is(err, unix.ENOTEMPTY) || errors.Is(err, unix.EEXIST)) {
 				n.Action = "RELEASE"
-				return record(db, n, object{})
+				return record(db, n, object{}, nil)
 			}
 			return err
 		}
-		if err = record(db, n, object{}); err != nil || n.Action == "DELETE" {
+		if err = record(db, n, object{}, nil); err != nil || n.Action == "DELETE" {
 			return err
 		}
 	}
@@ -288,11 +303,11 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 	default:
 		return fmt.Errorf("unsupported action %s", n.Action)
 	}
-	return record(db, n, n.Desired)
+	return record(db, n, n.Desired, content)
 }
 
-func execute(home *os.File, plan []*node) error {
-	if len(plan) == 0 {
+func execute(home *os.File, plan []*node, request planRequest) (err error) {
+	if len(plan) == 0 && request.command == "uninstall" && !request.bound {
 		return nil
 	}
 	db, err := openWriter(home.Name())
@@ -305,7 +320,22 @@ func execute(home *os.File, plan []*node) error {
 		return fmt.Errorf("open %s/tmp: %w", stateDir, err)
 	}
 	defer unix.Close(staging)
+	if request.command == "install" && !request.bound {
+		if err = bindHome(db, request); err != nil {
+			return err
+		}
+		defer func() {
+			if err != nil {
+				_, cleanupErr := db.Exec("DELETE FROM installation WHERE NOT EXISTS (SELECT 1 FROM objects)")
+				err = errors.Join(err, cleanupErr)
+			}
+		}()
+	}
+	changed := false
 	for _, n := range plan {
+		if n.Action != "KEEP" || n.Desired.Source != n.Owned.Source {
+			changed = true
+		}
 		// Bootstrapping the ledger may have created these two parents.
 		if n.Action == "CREATE" && strings.HasPrefix(filepath.Join(home.Name(), stateDir), n.Path+"/") {
 			n.Result = "unmanaged"
@@ -318,5 +348,5 @@ func execute(home *os.File, plan []*node) error {
 			n.Result = "ok"
 		}
 	}
-	return nil
+	return finishDeployment(db, request, changed)
 }

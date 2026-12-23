@@ -15,7 +15,7 @@ dotsync builds one plan per home. It merges three views of each destination by a
 
 The ledger lets dotsync distinguish a source change from a local edit. A preview builds the same plan as a sync and stops before prompts or writes.
 
-`status` loads the ledger and inspects managed destinations without discovery or write-access checks. `diff` adds local edits using the recorded source only when its digest matches the ledger. `install --diff` uses the full preview plan. All three reports take a shared home lock and skip execution.
+`status` loads the ledger and inspects managed destinations without discovery or write-access checks. `diff` reads the last deployed contents for changed files and verifies the stored digest. Legacy rows without a snapshot can use a matching source until the next install. `install --diff` uses the full preview plan. All three reports take a shared home lock and skip execution.
 
 `uninstall` skips discovery and starts with an empty desired tree. Ledger loading, planning, conflict resolution and execution follow the same path as an install. An install with no active mappings still fails before cleanup.
 
@@ -44,9 +44,13 @@ Keys use Unicode NFC on macOS and on case-insensitive Linux homes. Case folding 
 
 ## Ownership ledger
 
-The [SQLite schema](https://github.com/furechan/dotsync/blob/main/cmd/dotsync/ledger.sql) records current ownership under `<home>/.local/state/dotsync/`. Files have a destination, source, digest and mode. Directories have only a path. Existing directories and ledger infrastructure stay unmanaged.
+The [SQLite schema](https://github.com/furechan/dotsync/blob/main/cmd/dotsync/ledger.sql) extends the [original schema](https://github.com/furechan/dotsync/blob/main/cmd/dotsync/ledger_v1.sql) and records current ownership under `<home>/.local/state/dotsync/`. Each file row contains its destination, source, digest, mode and last deployed bytes. The private directory uses mode `0700` and the database uses `0600`. The data is unencrypted. Directories have only a path. Existing directories and ledger infrastructure stay unmanaged.
 
 An advisory lock on the home covers planning through execution. Writers take an exclusive lock. Previews take a shared lock and refuse databases with journal or WAL sidecars. A normal sync allows SQLite recovery. A missing database means no ownership. An unreadable or unsupported database stops planning.
+
+The installation row stores the canonical checkout directory, sorted effective tags and a timestamp. A new install reserves the binding before applying changes so an interrupted deployment with owned files stays bound. Uninstall clears it once all records have been removed or released.
+
+**Schema migration.** v0.4.0 upgrades schema 1 to 2 transactionally on write. Old rows initially have no content snapshot. The next install backfills verified unchanged files. For a new or replaced file the same verified bytes supply staging and the ledger. The snapshot and file metadata are committed in one statement. Dotsync buffers one source file at a time for publication.
 
 **Version compatibility.** v0.1.0 uses `state.db`. Version 0.2.0 reads that file in place during previews and renames it to `ledger.db` when opening the writer. It stops if both exist. Avoid running v0.1.0 on a migrated home because it cannot see the renamed ledger.
 
@@ -66,4 +70,4 @@ Before publishing a copy, dotsync verifies its digest, sets permissions and flus
 
 Each completed operation survives a later failure. A type conversion commits removal before creation, so an interruption can leave the path missing. The next write run clears a leftover regular file at `tmp/pending`. A preview leaves it untouched.
 
-The filesystem change and SQLite commit are separate. A crash between them can leave an unrecorded file. Matching contents alone cannot prove ownership, so a retry may ask to adopt it. The ledger stores no backup contents and cannot undo a replacement or deletion.
+The filesystem change and SQLite commit are separate. A crash between them can leave an unrecorded file. Matching contents alone cannot prove ownership, so a retry may ask to adopt it. A replacement overwrites the previous snapshot and a deletion removes its record. There is no version history or automatic rollback.

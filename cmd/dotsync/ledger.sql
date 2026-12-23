@@ -1,15 +1,10 @@
--- Ownership ledger, schema version 1.
-PRAGMA user_version = 1;
-CREATE TABLE objects (
-    path TEXT PRIMARY KEY NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('file', 'directory')),
-    source TEXT,
-    digest TEXT,
-    mode INTEGER,
-    CHECK (
-        (kind = 'directory' AND source IS NULL AND digest IS NULL AND mode IS NULL)
-        OR
-        (kind = 'file' AND source IS NOT NULL AND digest IS NOT NULL
-         AND mode IS NOT NULL AND mode BETWEEN 0 AND 511)
-    )
+-- Apply after ledger_v1.sql on new homes or directly to version 1.
+-- NULL marks a legacy file that has not been verified since migration.
+ALTER TABLE objects ADD COLUMN content BLOB;
+CREATE TABLE installation (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    source_root TEXT NOT NULL,
+    tags TEXT NOT NULL,
+    installed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+PRAGMA user_version = 2;

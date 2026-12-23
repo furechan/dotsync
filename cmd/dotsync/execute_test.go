@@ -14,8 +14,8 @@ type fixture struct{ home, src, config string }
 
 func setup(t *testing.T) fixture {
 	root := t.TempDir()
-	f := fixture{t.TempDir(), root + "/src", root + "/dotsync.json"}
-	put(t, f.config, `[{"src":"src"}]`)
+	f := fixture{t.TempDir(), root + "/src", root + "/dotsync.toml"}
+	put(t, f.config, `mappings = [{src = "src"}]`)
 	put(t, f.src+"/base", "fixed")
 	return f
 }
@@ -37,7 +37,7 @@ func (f fixture) invoke(t *testing.T, input string, status int, opts ...string) 
 func (f fixture) owned(t *testing.T) map[string]kind {
 	t.Helper()
 	tree := tree{home: f.home, nodes: map[string]*node{}}
-	check(t, tree.load(true))
+	check(t, tree.load(true, &planRequest{command: "status"}))
 	result := map[string]kind{}
 	for _, n := range tree.nodes {
 		if n.Owned.Kind != missing {
@@ -66,7 +66,7 @@ func TestDeployment(t *testing.T) {
 		t.Fatal("unchanged run wrote files", s)
 	}
 	put(t, f.src+"/existing/nested/item", "second")
-	put(t, f.config, `[{"src":"src","readonly":true}]`)
+	put(t, f.config, `mappings = [{src = "src", readonly = true}]`)
 	f.sync(t, "", 0)
 	path := f.home + "/existing/nested/item"
 	info, err := os.Stat(path)
@@ -125,14 +125,15 @@ func TestInterruptedSync(t *testing.T) {
 	f := setup(t)
 	put(t, f.src+"/a/b/new", "new")
 	put(t, f.src+"/z", "original")
-	plan, err := buildPlan(f.home, planRequest{command: "install", directory: filepath.Dir(f.config)}, false, false)
+	request := planRequest{command: "install", directory: filepath.Dir(f.config)}
+	plan, err := buildPlan(f.home, &request, false, false)
 	check(t, err)
 	home, err := lockHome(f.home, false)
 	check(t, err)
 	defer home.Close()
 	f.sync(t, "", 1, "--force")
 	put(t, f.src+"/z", "changed")
-	if err = execute(home, plan); err == nil || !strings.Contains(err.Error(), "source changed") {
+	if err = execute(home, plan, request); err == nil || !strings.Contains(err.Error(), "source changed") {
 		t.Fatal(err)
 	}
 	if got := f.owned(t); got["a"] != dir || got["a/b"] != dir || got["a/b/new"] != file || got["z"] != missing {
@@ -159,7 +160,8 @@ func TestLinkSafety(t *testing.T) {
 	}
 	put(t, f.src+"/dir/file", "abc")
 	check(t, os.Mkdir(f.home+"/dir", 0700))
-	plan, err := buildPlan(f.home, planRequest{command: "install", directory: filepath.Dir(f.config)}, false, false)
+	request := planRequest{command: "install", directory: filepath.Dir(f.config)}
+	plan, err := buildPlan(f.home, &request, false, false)
 	check(t, err)
 	check(t, os.Remove(f.home+"/dir"))
 	outside := t.TempDir()
@@ -167,7 +169,7 @@ func TestLinkSafety(t *testing.T) {
 	home, err := lockHome(f.home, false)
 	check(t, err)
 	defer home.Close()
-	if err = execute(home, plan); err == nil {
+	if err = execute(home, plan, request); err == nil {
 		t.Fatal("parent swap accepted")
 	}
 	if _, err = os.Stat(outside + "/file"); !os.IsNotExist(err) {
@@ -277,7 +279,7 @@ func TestDirectoryPermissions(t *testing.T) {
 		}
 	}
 	check(t, os.Chmod(folder, 0600))
-	blocked, err := buildPlan(f.home, planRequest{command: "install", directory: filepath.Dir(f.config)}, false, true)
+	blocked, err := buildPlan(f.home, &planRequest{command: "install", directory: filepath.Dir(f.config)}, false, true)
 	check(t, err)
 	for _, n := range blocked {
 		if strings.HasPrefix(n.Path, folder) && n.Action != "BLOCK" {
@@ -329,10 +331,10 @@ func TestEmptyMapping(t *testing.T) {
 	f.sync(t, "", 0)
 	entries, err := os.ReadDir(f.home)
 	check(t, err)
-	if len(entries) != 0 {
+	if len(entries) != 1 || entries[0].Name() != ".local" {
 		t.Fatal(entries)
 	}
-	put(t, f.config, `[{"src":"src","dest":"existing/empty"},{"src":"src","dest":"existing/empty"}]`)
+	put(t, f.config, `mappings = [{src = "src", dest = "existing/empty"}, {src = "src", dest = "existing/empty"}]`)
 	check(t, os.Mkdir(f.home+"/existing", 0755))
 	put(t, f.home+"/existing/other", "keep")
 	f.sync(t, "", 0)
@@ -352,7 +354,7 @@ func TestRepeatedTags(t *testing.T) {
 	root := filepath.Dir(f.config)
 	put(t, root+"/mac/tool", "mac")
 	put(t, root+"/sops/key", "sops")
-	put(t, f.config, `[{"src":"src"},{"src":"mac","tags":["mac"]},{"src":"sops","tags":["sops"]}]`)
+	put(t, f.config, `mappings = [{src = "src"}, {src = "mac", tags = ["mac"]}, {src = "sops", tags = ["sops"]}]`)
 	f.sync(t, "", 0, "--tags", "mac,sops")
 	before := snapshot(t, f.home)
 	for _, args := range [][]string{
@@ -432,10 +434,11 @@ func TestNewChildDuringCleanup(t *testing.T) {
 	home, err := lockHome(f.home, false)
 	check(t, err)
 	defer home.Close()
-	plan, err := buildPlan(f.home, planRequest{command: "install", directory: filepath.Dir(f.config)}, false, false)
+	request := planRequest{command: "install", directory: filepath.Dir(f.config)}
+	plan, err := buildPlan(f.home, &request, false, false)
 	check(t, err)
 	put(t, f.home+"/old/notes", "late arrival")
-	check(t, execute(home, plan))
+	check(t, execute(home, plan, request))
 	if contents(t, f.home+"/old/notes") != "late arrival" {
 		t.Fatal("lost late arrival")
 	}

@@ -5,7 +5,7 @@ title: CLI reference · dotsync
 
 # CLI reference
 
-**Upgrading from [v0.2.0](https://github.com/furechan/dotsync/blob/v0.2.0/docs/cli.md)?** Version 0.3.0 requires a command. Replace `dotsync --tags mac dotsync.json` with `dotsync install --tags mac` in the checkout, and `dotsync --uninstall` with `dotsync uninstall`. Existing ownership records still work.
+**Upgrading from v0.3.0?** Convert your JSON mappings to `dotsync.toml` and run the first install from the original checkout. See [Upgrading from v0.3.0](#upgrading-from-v030).
 
 ```text
 dotsync install [options] [directory]
@@ -14,7 +14,7 @@ dotsync diff [options]
 dotsync uninstall [options]
 ```
 
-A bare `dotsync` prints help. Only `install` accepts a directory or tags. Place options before the directory. The default directory is `.`. Installation fails if that directory lacks `dotsync.json`. There is no parent search or explicit config file argument.
+A bare `dotsync` prints help. Only `install` accepts a directory or tags. Place options before the directory. The default directory is `.`. Installation fails if that directory lacks `dotsync.toml`. There is no parent search or explicit config file argument.
 
 **Each install defines the whole deployment.** Include every tag you want to keep. Omitting a tag can delete previously installed files.
 
@@ -53,7 +53,7 @@ dotsync install --diff --tags mac,sops ~/dotfiles
 
 **Local changes.** `status` compares managed paths to their recorded hashes, permissions and types. It reports `MODIFIED`, `MISSING`, `TYPE` or `BLOCK`. Unmanaged files are ignored. An absent or empty ledger produces a clean report.
 
-**Local edits.** `diff` checks the same paths without loading a config. For a changed or missing file it verifies the recorded source against the deployed hash. When the bytes match, `-` shows deployed lines and `+` shows local lines. If the source changed or disappeared, the ledger has no original text to display. The report explains this and identifies matching local and source edits. Incoming changes alone leave both local reports clean.
+**Local edits.** `diff` compares installed files with the most recent deployment snapshot without opening the checkout. Lines beginning with `-` show deployed contents and `+` lines show local edits. For older records without a snapshot, dotsync uses the recorded source only if its digest still matches. Otherwise it reports that the original contents are unavailable.
 
 **Deployment preview.** `install --diff` takes the same directory and tags as an install. It includes incoming changes, conflicts, ownership changes and deletions. Here `-` shows installed lines and `+` shows selected source lines. Use `install --dry-run` for actions without file contents.
 
@@ -72,19 +72,35 @@ This targets **every path in the selected home’s ownership ledger**, across al
 
 Dotsync deletes unchanged managed files and removes directories it created only when empty. It preserves unrelated files. By default it asks before deleting edited files. Declining or using `--lazy` leaves edited files in place and releases ownership. **`--force` approves deletion of local edits.** The same [conflict rules](#conflict-modes), output flags and exit codes apply as for sync.
 
-The dotsync executable and ledger infrastructure remain in place. With no owned paths, uninstall succeeds without writing anything.
+The dotsync executable and ledger infrastructure remain in place. Uninstall clears the source binding once no owned paths remain. Skipped edits stay on disk and lose ownership. A failed uninstall that leaves owned paths retains the binding.
 
 ## Configuration
 
-`dotsync.json` is an array of directory mappings.
+Use a TOML document with a required `mappings` array. Unknown fields are rejected. JSON remains available as an output format.
 
-```json
-[
-  {"src": "shared/git"},
-  {"src": "mac/aws", "tags": ["mac"], "readonly": true},
-  {"src": "shared/sops", "dest": ".config/sops", "tags": ["sops"]}
+```toml
+tags_file = "dotsync.tags" # optional
+
+mappings = [
+  { src = "shared/git" },
+  { src = "mac/aws", tags = ["mac"], readonly = true },
+  { src = "shared/sops", dest = ".config/sops", tags = ["sops"] },
 ]
 ```
+
+### Local tags
+
+If declared, `tags_file` must be readable. Relative paths start at the configuration directory. Absolute paths work too. Omitting the setting disables file loading even when a file named `dotsync.tags` is present. Keep machine-specific files out of Git.
+
+```text
+# dotsync.tags on a Mac
+mac
+sops
+```
+
+Use one tag per line. Blank lines and text following `#` are ignored. An empty file selects no extra tags. Repeated `--tags` values add to the file’s selection. The ledger records the combined set for diagnostics. Each install computes it afresh. Removing a tag can delete managed files.
+
+### Mapping fields
 
 | Field | Meaning | Default |
 | --- | --- | --- |
@@ -98,6 +114,16 @@ dotsync copies regular files recursively and skips source symlinks. It creates t
 Unknown tags, missing active sources, duplicate file destinations and an empty selection stop the run. Mapping order gives no priority.
 
 [See a complete checkout and matching commands](https://github.com/furechan/dotsync#example-dotfiles-checkout).
+
+## Upgrading from v0.3.0
+
+1. Convert the JSON array to the TOML format [above](#configuration). Keep the same mappings and tags. Use `mappings = [ ... ]` and `=` between field names and values. Only `dotsync.toml` is loaded.
+2. From the original checkout, run `dotsync install --dry-run` with your usual tags. Confirm the plan before running `dotsync install` with the same tags. Previews leave the database untouched.
+3. The first install binds the home to that checkout and records snapshots for verified files, including unchanged ones. Older ledgers have no checkout root, so dotsync cannot verify the first choice. Avoid older binaries after migration.
+
+One home can use one checkout at a time. A symlink to the same directory works. To switch after moving or replacing the checkout, preview with `dotsync uninstall -n`, then run `dotsync uninstall` and install from the new location. Even `--force` cannot bypass this check.
+
+**The ledger contains plaintext file contents** under `~/.local/state/dotsync/`. Treat the ledger and backups as sensitive. Only the last deployed version is retained for each managed file.
 
 ## Conflict modes
 

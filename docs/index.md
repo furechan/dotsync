@@ -17,25 +17,27 @@ title: dotsync · Dotfiles for macOS and Linux
 
 The installer verifies the binary’s SHA-256 checksum and places it in `~/.local/bin`. It supports macOS arm64 and Linux arm64 or amd64. Add that directory to your `PATH` to run `dotsync`.
 
-**Upgrading from [v0.2.0](https://github.com/furechan/dotsync/blob/v0.2.0/docs/cli.md)?** Version 0.3.0 requires a command. Replace `dotsync --tags mac dotsync.json` with `dotsync install --tags mac` in the checkout, and `dotsync --uninstall` with `dotsync uninstall`. Existing ownership records still work.
+**Upgrading from v0.3.0?** Convert your JSON mappings to `dotsync.toml` and run the first install from the original checkout. See the [migration guide](cli.md#upgrading-from-v030).
 
 ## Try a sync
 
-Create `dotsync.json` in your dotfiles checkout. Run the commands there or pass the checkout directory after the options.
+Create `dotsync.toml` in your dotfiles checkout. Run the commands there or pass the checkout directory after the options.
 
-```json
-[
-  {"src": "shared/git"},
-  {"src": "mac/ssh", "tags": ["mac"]}
+```toml
+mappings = [
+  { src = "shared/git" },
+  { src = "mac/ssh", tags = ["mac"] },
 ]
 ```
+
+For a per-machine selection, add `tags_file = "dotsync.tags"` above `mappings` and create the file with one tag per line. See [configuration](cli.md#configuration).
 
 | Source in your checkout | Destination | When |
 | --- | --- | --- |
 | `shared/git/.config/git/config` | `~/.config/git/config` | Always |
 | `mac/ssh/.ssh/config` | `~/.ssh/config` | With `mac` |
 
-**Include every tag you want to keep.** Dropping a tag can delete files. Review the preview before running the second command.
+Each home is bound to one checkout. The ledger saves plaintext copies of deployed files. **Include every tag you want to keep.** Dropping a tag can delete files. Review the preview before running the second command.
 
 ```sh
 dotsync install --dry-run --tags mac
@@ -61,12 +63,12 @@ This previews cleanup across all tags in your home. If you installed with `--hom
 For a bootstrap script, pass the desired binary version to the installer.
 
 ```sh
-curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.3.0
+curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.4.0
 ```
 
 To pin the installer too, use the script from the same release.
 
 ```sh
-curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.3.0/docs/install.sh
-sh install-release.sh v0.3.0
+curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.4.0/docs/install.sh
+sh install-release.sh v0.4.0
 ```

@@ -73,8 +73,8 @@ func preview(t *testing.T, home, config string, status int, args ...string) []*n
 
 func TestPreview(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	config := filepath.Join(root, "dotsync.json")
-	put(t, config, `[{"src":"base","readonly":true},{"src":"extra","tags":["mac","dev"],"dest":"a/b"},{"src":"absent","tags":["linux"]}]`)
+	config := filepath.Join(root, "dotsync.toml")
+	put(t, config, `mappings = [{src = "base", readonly = true}, {src = "extra", tags = ["mac", "dev"], dest = "a/b"}, {src = "absent", tags = ["linux"]}]`)
 	put(t, root+"/base/.gitconfig", "one")
 	put(t, root+"/extra/script", "two")
 	check(t, os.Chmod(root+"/extra/script", 0755))
@@ -102,8 +102,8 @@ func TestPreview(t *testing.T) {
 
 func TestDestinationLinks(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	config := root + "/dotsync.json"
-	put(t, config, `[{"src":"base"}]`)
+	config := root + "/dotsync.toml"
+	put(t, config, `mappings = [{src = "base"}]`)
 	put(t, root+"/base/file", "one")
 	for _, target := range []string{root + "/base/file", root, root + "/missing"} {
 		check(t, os.Symlink(target, home+"/file"))
@@ -121,7 +121,7 @@ func ledger(t *testing.T, home string, fill func(*sql.DB)) {
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
 	defer db.Close()
-	schema, err := os.ReadFile("ledger.sql")
+	schema, err := os.ReadFile("ledger_v1.sql")
 	check(t, err)
 	_, err = db.Exec(string(schema))
 	check(t, err)
@@ -130,7 +130,7 @@ func ledger(t *testing.T, home string, fill func(*sql.DB)) {
 
 func TestCleanup(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	put(t, root+"/dotsync.json", `[{"src":"base"}]`)
+	put(t, root+"/dotsync.toml", `mappings = [{src = "base"}]`)
 	put(t, root+"/base/stay", "data")
 	put(t, home+"/old/sub/file", "old")
 	ledger(t, home, func(db *sql.DB) {
@@ -141,45 +141,45 @@ func TestCleanup(t *testing.T) {
 		_, err := db.Exec("INSERT INTO objects VALUES(?,'file',?,?,?)", home+"/old/sub/file", root+"/gone", fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("old"))), 0644)
 		check(t, err)
 	})
-	plan := preview(t, home, root+"/dotsync.json", 0)
+	plan := preview(t, home, root+"/dotsync.toml", 0)
 	if len(plan) != 4 || plan[0].Action != "DELETE" || plan[2].Path != home+"/old/sub" || plan[3].Action != "DELETE" {
 		t.Fatal(plan)
 	}
 	put(t, home+"/old/foreign", "keep")
-	if n := preview(t, home, root+"/dotsync.json", 0)[3]; n.Action != "RELEASE" {
+	if n := preview(t, home, root+"/dotsync.toml", 0)[3]; n.Action != "RELEASE" {
 		t.Fatal(n)
 	}
 	check(t, os.Chmod(home+"/old/sub/file", 0600))
-	plan = preview(t, home, root+"/dotsync.json", 2)
+	plan = preview(t, home, root+"/dotsync.toml", 2)
 	if !strings.Contains(plan[0].Conflict, "0644 to 0600") || plan[2].Action != "RELEASE" {
 		t.Fatal(plan)
 	}
 	check(t, os.Rename(home+"/old", home+"/moved"))
 	check(t, os.Symlink("moved", home+"/old"))
-	preview(t, home, root+"/dotsync.json", 1)
+	preview(t, home, root+"/dotsync.toml", 1)
 }
 
 func TestValidation(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	config := root + "/dotsync.json"
+	config := root + "/dotsync.toml"
 	put(t, root+"/one/File", "a")
 	put(t, root+"/two/file", "b")
-	put(t, config, `[{"src":"one"},{"src":"two"}]`)
+	put(t, config, `mappings = [{src = "one"}, {src = "two"}]`)
 	preview(t, home, config, 1, "--ignore-case=true")
 	preview(t, home, config, 0, "--ignore-case=false")
-	for _, bad := range []string{`[]`, `[{"src":"one","target":"."}]`, `[{"src":"one","dest":".."}]`, `[{"src":"one"},{"src":"one"}]`} {
+	for _, bad := range []string{`mappings = []`, `mappings = [{src = "one", target = "."}]`, `mappings = [{src = "one", dest = ".."}]`, `mappings = [{src = "one"}, {src = "one"}]`} {
 		put(t, config, bad)
 		preview(t, home, config, 1)
 	}
-	put(t, config, `[{"src":"one"}]`)
+	put(t, config, `mappings = [{src = "one"}]`)
 	put(t, filepath.Join(home, stateDir, "ledger.db"), "corrupt")
 	preview(t, home, config, 1)
 }
 
 func TestInstalledFile(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	config := root + "/dotsync.json"
-	put(t, config, `[{"src":"base"}]`)
+	config := root + "/dotsync.toml"
+	put(t, config, `mappings = [{src = "base"}]`)
 	put(t, root+"/base/item", "hello")
 	put(t, home+"/item", "hello")
 	ledger(t, home, func(db *sql.DB) {
@@ -189,7 +189,7 @@ func TestInstalledFile(t *testing.T) {
 	if n := preview(t, home, config, 0)[0]; n.Action != "KEEP" {
 		t.Fatal(n)
 	}
-	put(t, config, `[{"src":"base","readonly":true}]`)
+	put(t, config, `mappings = [{src = "base", readonly = true}]`)
 	if n := preview(t, home, config, 0)[0]; n.Action != "REPLACE" {
 		t.Fatal(n)
 	}
@@ -212,7 +212,7 @@ func TestHomeCaseDetection(t *testing.T) {
 	}
 	put(t, f.src+"/Upper", "one")
 	put(t, filepath.Dir(f.src)+"/second/upper", "two")
-	put(t, f.config, `[{"src":"src"},{"src":"second"}]`)
+	put(t, f.config, `mappings = [{src = "src"}, {src = "second"}]`)
 	if probe != nil {
 		preview(t, f.home, f.config, 1)
 	} else {

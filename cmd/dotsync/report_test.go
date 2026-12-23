@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -63,8 +64,10 @@ func TestDiff(t *testing.T) {
 	check(t, os.Chmod(f.src+"/mode", 0755))
 	put(t, f.src+"/binary", "secret\x00")
 	before := snapshot(t, f.home)
+	canonical, err := filepath.EvalSymlinks(f.src)
+	check(t, err)
 	got := f.sync(t, "", 2, "--diff")
-	for _, want := range []string{"--- " + f.home + "/base", "+++ " + f.src + "/base", "-installed\n+desired", "-removed", "+added", "mode 0644 → 0755", "binary files differ", "content changed"} {
+	for _, want := range []string{"--- " + f.home + "/base", "+++ " + canonical + "/base", "-installed\n+desired", "-removed", "+added", "mode 0644 → 0755", "binary files differ", "content changed"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %s in %s", want, got)
 		}
@@ -81,7 +84,7 @@ func TestDiff(t *testing.T) {
 
 func TestReportSelection(t *testing.T) {
 	f := setup(t)
-	put(t, f.config, `[{"src":"src","tags":["mac"]}]`)
+	put(t, f.config, `mappings = [{src = "src", tags = ["mac"]}]`)
 	before := snapshot(t, f.home)
 	f.sync(t, "", 2, "--diff", "--tags", "mac")
 	for _, args := range [][]string{
