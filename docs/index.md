@@ -63,12 +63,12 @@ This previews cleanup across all tags in your home. If you installed with `--hom
 For a bootstrap script, pass the desired binary version to the installer.
 
 ```sh
-curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.4.0
+curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.5.0
 ```
 
 To pin the installer too, use the script from the same release.
 
 ```sh
-curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.4.0/docs/install.sh
-sh install-release.sh v0.4.0
+curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.5.0/docs/install.sh
+sh install-release.sh v0.5.0
 ```

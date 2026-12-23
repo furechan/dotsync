@@ -1,28 +1,26 @@
 # Changelog
 
-## Unreleased
+## v0.5.0
 
-- Resolve relative file arguments to `restore`, `adopt`, `forget` and `override` from the working directory. The selected home still bounds managed paths.
+### Upgrading from v0.4.0
 
-- Add structured `conflicts`, `source_changed` and `destination_changed` fields to JSON plans and reports. See [Resolving conflicts](docs/resolution.md) for the agent workflow.
+- **Strict by default.** Install and uninstall stop before writing on unresolved planning conflicts. Use `--interactive` for prompts.
+- **Automatic ownership.** Install records matching regular files as `FAST-FORWARD`, including previously unmanaged files. Both contents and desired permissions must match. These files become eligible for cleanup and uninstall. Preview with `dotsync install -n`.
+- **Ledger upgrade.** The next write upgrades the ledger to schema 3. Older releases cannot read the upgraded ledger. Read-only previews leave it unchanged.
+- Use either `tags_file` or `--tags`. Combining them fails even if the file is empty. Multiple command-line tag lists still combine.
 
-- Add `adopt` to copy local contents to the existing source recorded in the ledger. It preserves source permissions and leaves the ledger untouched. No checkout configuration or tags are loaded.
-- **Ownership change.** Install now automatically records matching files as `FAST-FORWARD`, including previously unmanaged files. Both contents and desired permissions must match. These files become eligible for cleanup and uninstall.
-- Add `restore --mode` and `restore --content` to restore one part of a deployed file while preserving the other.
+### Resolving conflicts
 
-- Add `restore`, `forget` and one-shot `override` for individual files. Overrides use only the destination and ledger. The next install determines replacement or deletion. Preview each with `-n`. Use `override --list` and `override --clear <path>` to inspect and revoke pending overrides.
-- Upgrade existing ledgers to schema 3 on the next write. Older dotsync releases cannot read the upgraded ledger. Read-only previews do not migrate it.
-
-- **Breaking CLI change.** Install and uninstall now default to `--strict`. Planning conflicts stop the run before writes. Use `--interactive` to retain prompts.
-- Report all conflicts in a completed plan. JSON includes aborted plans and per-path execution failures. Linked parents now appear as blocked paths in previews (exit 2).
-
-- Reject destinations inside the checkout or an active source directory even with `--force`. Protect the recorded checkout during uninstall.
+- Add `restore`, `forget` and one-shot `override` for individual files. Use `restore --mode` or `restore --content` for partial restores. Overrides use only the destination and ledger. The next install determines replacement or deletion.
+- Add `adopt` to copy local contents to the existing recorded source. It preserves source permissions and leaves the ledger untouched. All four file commands resolve relative paths from the working directory.
+- Report all conflicts in a completed plan. JSON includes `conflicts`, `source_changed`, `destination_changed`, aborted plans and per-path execution failures. See [Resolving conflicts](docs/resolution.md) for the agent workflow.
 - Keep the last deployed snapshot when skipping an update so `status` and `diff` still show local edits. Skipped deletions still release ownership.
-- Add top-level `exclude` patterns for files and directories across mappings. Previously installed files that become excluded follow normal cleanup rules.
 
-- Rename the release asset `licenses.txt` to `THIRD-PARTY-NOTICES.txt`. The contents are unchanged.
+### Other changes
 
-- Use either `tags_file` or `--tags` for an installation. Combining them now fails before planning, even if the file is empty. Multiple command-line tag lists still combine.
+- Reject destinations inside the checkout or an active source directory even with `--force`. Protect the recorded checkout during uninstall. Linked parents appear as blocked paths in previews (exit 2).
+- Add top-level `exclude` patterns across mappings. Previously installed files that become excluded follow normal cleanup rules.
+- Rename the release asset `licenses.txt` to `THIRD-PARTY-NOTICES.txt`.
 
 ## v0.4.0
 
