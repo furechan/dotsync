@@ -5,7 +5,7 @@ title: CLI reference · dotsync
 
 # CLI reference
 
-**Development CLI.** The examples below use subcommands. The v0.2.0 release still uses the [previous syntax](https://github.com/furechan/dotsync/blob/v0.2.0/docs/cli.md). Run `dotsync --help` to check your version’s commands.
+**Upgrading from [v0.2.0](https://github.com/furechan/dotsync/blob/v0.2.0/docs/cli.md)?** Version 0.3.0 requires a command. Replace `dotsync --tags mac dotsync.json` with `dotsync install --tags mac` in the checkout, and `dotsync --uninstall` with `dotsync uninstall`. Existing ownership records still work.
 
 ```text
 dotsync install [options] [directory]

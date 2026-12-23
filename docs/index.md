@@ -17,7 +17,7 @@ title: dotsync · Dotfiles for macOS and Linux
 
 The installer verifies the binary’s SHA-256 checksum and places it in `~/.local/bin`. It supports macOS arm64 and Linux arm64 or amd64. Add that directory to your `PATH` to run `dotsync`.
 
-**Development CLI.** The examples below use subcommands. The v0.2.0 release still uses the [previous syntax](https://github.com/furechan/dotsync/blob/v0.2.0/docs/cli.md). Run `dotsync --help` to check your version’s commands.
+**Upgrading from [v0.2.0](https://github.com/furechan/dotsync/blob/v0.2.0/docs/cli.md)?** Version 0.3.0 requires a command. Replace `dotsync --tags mac dotsync.json` with `dotsync install --tags mac` in the checkout, and `dotsync --uninstall` with `dotsync uninstall`. Existing ownership records still work.
 
 ## Try a sync
 
@@ -61,12 +61,12 @@ This previews cleanup across all tags in your home. If you installed with `--hom
 For a bootstrap script, pass the desired binary version to the installer.
 
 ```sh
-curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.2.0
+curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.3.0
 ```
 
 To pin the installer too, use the script from the same release.
 
 ```sh
-curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.2.0/docs/install.sh
-sh install-release.sh v0.2.0
+curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.3.0/docs/install.sh
+sh install-release.sh v0.3.0
 ```
