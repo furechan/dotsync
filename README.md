@@ -150,7 +150,7 @@ Both diffs use the last deployment as their starting point. Like `install`, `dif
 | `dotsync diff --source` | What changed in the selected sources since deployment? |
 | `dotsync install --dry-run` | What would dotsync do, and which paths conflict? |
 
-For either diff, redirect stdout to save a [unified text patch](docs/cli.md#read-only-reports). Diagnostics go to stderr. Reports return 2 for differences, 0 when clean and 1 for errors.
+For either diff, redirect stdout to save a [unified text patch](docs/cli.md#read-only-reports). Diagnostics go to stderr. `status` and both diffs return 2 for differences, 0 when clean and 1 for errors. A dry run returns 2 for unresolved conflicts and can return 0 even when it proposes changes.
 
 ## Remove managed files
 
