@@ -35,6 +35,9 @@ func (t *tree) discover(path string, request *planRequest) error {
 	}
 	selected := map[string]bool{}
 	if cfg.TagsFile != nil {
+		if request.tags != "" {
+			return fmt.Errorf("--tags cannot be combined with tags_file")
+		}
 		name := *cfg.TagsFile
 		if strings.TrimSpace(name) == "" {
 			return fmt.Errorf("tags_file cannot be empty")
@@ -57,8 +60,7 @@ func (t *tree) discover(path string, request *planRequest) error {
 			}
 			selected[tag] = false
 		}
-	}
-	if request.tags != "" {
+	} else if request.tags != "" {
 		for _, tag := range strings.Split(request.tags, ",") {
 			tag = strings.TrimSpace(tag)
 			if tag == "" {

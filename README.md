@@ -54,30 +54,30 @@ mappings = [
 ]
 ```
 
-Create `dotsync.tags` alongside it, with `mac` or `orb` on its own line. For a shared checkout, add `dotsync.tags` to `.gitignore`. The example below assumes a Mac. Remove the `tags_file` setting if you prefer to pass all tags on the command line.
+Create `dotsync.tags` alongside it, with one tag per line. Choose either `tags_file` or `--tags` for the installation. For a shared checkout, add `dotsync.tags` to `.gitignore`. The example below assumes a Mac. Remove the `tags_file` setting if you prefer to pass all tags on the command line.
 
 ```sh
 cd ~/dotfiles
-printf 'mac\n' > dotsync.tags
+printf 'mac\nsops\n' > dotsync.tags
 ```
 
 Each source directory mirrors the layout under `$HOME`. For example, `shared/git/.config/git/config` becomes `~/.config/git/config`. The SOPS mapping uses `dest` to put `config.yaml` in `~/.config/sops/`.
 
 ### Preview and apply
 
-Run `dotsync install` inside the checkout or pass its directory after the options, as in `dotsync install --tags sops ~/dotfiles`. The command looks for `dotsync.toml` directly there. Running `dotsync` alone prints help.
+Run `dotsync install` inside the checkout or pass its directory after the options, as in `dotsync install ~/dotfiles`. The command looks for `dotsync.toml` directly there. Running `dotsync` alone prints help.
 
 **Each run defines the whole installation.** Dropping a tag can delete files. Keep the checkout separate from the files you deploy.
 
 ```sh
 cd ~/dotfiles
-dotsync install --dry-run --tags sops
+dotsync install --dry-run
 ```
 
 Review the preview, especially deletions. To install Git, Zsh, Mac’s read-only AWS config, SSH and SOPS, run the same command without `--dry-run`.
 
 ```sh
-dotsync install --tags sops
+dotsync install
 ```
 
 On Orb, put `orb` in `dotsync.tags` and run `dotsync install` for Git, Zsh and Orb’s AWS config. Choose only one of `mac` and `orb` because both supply `~/.aws/config`.
@@ -88,8 +88,8 @@ From the same checkout, install into an empty directory and verify the next prev
 
 ```sh
 demo=$(mktemp -d)
-dotsync install --home "$demo" --tags sops
-dotsync install --home "$demo" --tags sops --dry-run --verbose
+dotsync install --home "$demo"
+dotsync install --home "$demo" --dry-run --verbose
 ```
 
 ## Check for changes
@@ -99,7 +99,7 @@ Use the same disposable home for these [read-only reports](docs/cli.md#read-only
 ```sh
 dotsync status --home "$demo"
 dotsync diff --home "$demo"
-dotsync install --home "$demo" --diff --tags sops
+dotsync install --home "$demo" --diff
 ```
 
 `status` lists local changes since deployment. `diff` compares against the last deployed contents, even without the checkout. **The ledger stores plaintext copies of managed files.** After a pull, `install --diff` also shows incoming changes. Reports return 2 for differences, 0 when clean and 1 for errors.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Use either `tags_file` or `--tags` for an installation. Combining them now fails before planning, even if the file is empty. Multiple command-line tag lists still combine.
+
 ## v0.4.0
 
 - **Breaking configuration change.** Convert `dotsync.json` to `dotsync.toml` before installing. The CLI still supports JSON output. See the [migration guide](docs/cli.md#upgrading-from-v030).

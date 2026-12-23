@@ -24,13 +24,13 @@ const help = `Usage: dotsync install [options] [directory]
   uninstall  Remove managed files from the selected home
 
 Only install takes a directory or tags. Each home is bound to one checkout.
---tags adds to tags_file. Dropping a tag can remove files.
+Use either --tags or tags_file. Dropping a tag can remove files.
 Place options before the directory. With no command, dotsync shows this help.
 
       --diff             Preview the full install with unified diffs
   -n, --dry-run          Preview without writing or prompting
       --home DIR         Use DIR for files and state (default $HOME)
-  -t, --tags LIST        Add comma-separated tags (repeatable)
+  -t, --tags LIST        Select comma-separated tags (repeatable)
   -i, --interactive      Ask about conflicts before applying changes (default)
   -l, --lazy             Skip conflicts and release ownership
   -f, --force            Approve file replacement, adoption and deletion

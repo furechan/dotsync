@@ -19,8 +19,8 @@ A bare `dotsync` prints help. Only `install` accepts a directory or tags. Place 
 **Each install defines the whole deployment.** Include every tag you want to keep. Omitting a tag can delete previously installed files.
 
 ```sh
-dotsync install --dry-run --tags mac,sops ~/dotfiles
-dotsync install --tags mac,sops ~/dotfiles
+dotsync install --dry-run ~/dotfiles
+dotsync install ~/dotfiles
 ```
 
 ## Options
@@ -29,7 +29,7 @@ dotsync install --tags mac,sops ~/dotfiles
 | --- | --- |
 | `--diff` | Preview all installation changes with unified text diffs. Only valid with `install`. |
 | `-n, --dry-run` | Preview without prompting or writing. |
-| `-t, --tags LIST` | Add extras. `-t mac -t sops` equals `--tags mac,sops`. |
+| `-t, --tags LIST` | Select tags when the config omits `tags_file`. `-t mac -t sops` equals `--tags mac,sops`. |
 | `--home DIR` | Use an existing directory for files and ownership records. Defaults to `$HOME`. |
 | `--ignore-case=BOOL` | Override case detection for the whole home with `true` or `false`. |
 | `-i, --interactive` | Ask about each file conflict (default). |
@@ -48,7 +48,7 @@ The three conflict modes are mutually exclusive. `--quiet` is incompatible with 
 ```sh
 dotsync status
 dotsync diff
-dotsync install --diff --tags mac,sops ~/dotfiles
+dotsync install --diff ~/dotfiles
 ```
 
 **Local changes.** `status` compares managed paths to their recorded hashes, permissions and types. It reports `MODIFIED`, `MISSING`, `TYPE` or `BLOCK`. Unmanaged files are ignored. An absent or empty ledger produces a clean report.
@@ -98,7 +98,7 @@ mac
 sops
 ```
 
-Use one tag per line. Blank lines and text following `#` are ignored. An empty file selects no extra tags. Repeated `--tags` values add to the file’s selection. The ledger records the combined set for diagnostics. Each install computes it afresh. Removing a tag can delete managed files.
+Use one tag per line. Blank lines and text following `#` are ignored. An empty file selects no extra tags. **Use either `tags_file` or `--tags`.** Declaring `tags_file` makes any `--tags` or `-t` argument an error, even with an empty file. Without `tags_file`, repeated CLI tag lists combine. The ledger records the effective selection for diagnostics. Each install computes it afresh. Removing a tag can delete managed files.
 
 ### Mapping fields
 
@@ -134,7 +134,7 @@ Interactive mode collects answers before writing. Answer `y` to approve or press
 ## JSON output
 
 ```sh
-dotsync install --dry-run --json --tags mac,sops
+dotsync install --dry-run --json
 ```
 
 Use both flags for a noninteractive preview. `--json` alone can prompt and apply changes. Prompts and errors go to stderr.

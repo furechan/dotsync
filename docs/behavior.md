@@ -54,7 +54,7 @@ The first install records the canonical source directory. Future installs and th
 
 ## Dropping a tag
 
-Suppose you installed with `--tags mac,sops` and now run with only `--tags mac`. If no other mapping supplies the SOPS file, dotsync deletes the unchanged copy. A local edit triggers a conflict. **`--force` approves that deletion.**
+Suppose your config omits `tags_file`. You installed with `--tags mac,sops` and now run with only `--tags mac`. If no other mapping supplies the SOPS file, dotsync deletes the unchanged copy. A local edit triggers a conflict. **`--force` approves that deletion.**
 
 Removing a source file, changing its destination or replacing it with a source symlink has the same effect on the old path. A missing source directory stops the run. An empty source directory is valid and can trigger cleanup.
 
