@@ -1,0 +1,18 @@
+# dotsync
+
+> dotsync copies dotfiles from a checkout into a home directory on macOS and Linux. A private SQLite ledger records the last installed contents and modes so dotsync can detect local edits.
+
+For an existing installation, start with `dotsync status` and `dotsync diff`. Preview the full plan with `dotsync install -n --json` from the checkout using the intended home and tags. Even a successful preview can include deletions.
+
+## Using dotsync
+
+- [Getting started](https://raw.githubusercontent.com/furechan/dotsync/main/README.md) covers installation and a sample dotsync.toml.
+- [CLI reference](https://raw.githubusercontent.com/furechan/dotsync/main/docs/cli.md) documents commands, tags, JSON fields and exit codes.
+- [Resolving conflicts](https://raw.githubusercontent.com/furechan/dotsync/main/docs/resolution.md) explains how to inspect each path and decide which edits to keep.
+- [Behavior](https://raw.githubusercontent.com/furechan/dotsync/main/docs/behavior.md) describes how file contents and permissions affect deployment decisions.
+
+## Developing dotsync
+
+- [Design](https://raw.githubusercontent.com/furechan/dotsync/main/docs/design.md) explains planning, execution and the ledger.
+- [Agent instructions](https://raw.githubusercontent.com/furechan/dotsync/main/AGENTS.md) cover the code layout, invariants and tests.
+- [Repository](https://github.com/furechan/dotsync)
