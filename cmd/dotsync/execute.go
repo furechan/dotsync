@@ -245,6 +245,12 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 	}
 	defer unix.Close(fd)
 	name := filepath.Base(n.Path)
+	needsStage := n.Desired.Kind == file && (n.Action == "COPY" || n.Action == "REPLACE" || n.Action == "CONVERT")
+	if needsStage {
+		if err = sameDevice(staging, fd); err != nil {
+			return err
+		}
+	}
 	var content []byte
 	if n.Desired.Kind == file {
 		content, err = sourceBytes(n.Desired)
@@ -252,10 +258,7 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 			return err
 		}
 	}
-	if n.Desired.Kind == file && (n.Action == "COPY" || n.Action == "REPLACE" || n.Action == "CONVERT") {
-		if err = sameDevice(staging, fd); err != nil {
-			return err
-		}
+	if needsStage {
 		if err = stage(staging, n.Desired, content); err != nil {
 			return err
 		}
