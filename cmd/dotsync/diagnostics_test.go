@@ -45,7 +45,8 @@ func TestDiagnosticReports(t *testing.T) {
 	put(t, path, "local")
 	check(t, os.Chmod(path, 0600))
 	before := snapshot(t, f.home)
-	checkDiagnostic(t, f.sync(t, "", 2, "--source-diff", "--json"), path, true, nil)
+	source, _ := f.sourceDiff(t, 2, "--json")
+	checkDiagnostic(t, source, path, true, nil)
 	for _, args := range [][]string{{"-n", "--json"}, {"--json"}} {
 		checkDiagnostic(t, f.sync(t, "", 2, args...), path, true, true, "content", "mode")
 	}

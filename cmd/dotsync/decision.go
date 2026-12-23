@@ -136,7 +136,7 @@ func classifyPlan(plan []*node, request *planRequest) {
 		if n.Owned.Kind == missing {
 			continue
 		}
-		if request.command == "install" {
+		if request.usesCheckout() {
 			changed := n.Desired != n.Owned
 			n.SourceChanged = &changed
 		}

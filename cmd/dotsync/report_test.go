@@ -53,7 +53,7 @@ func TestStatusWithoutCheckout(t *testing.T) {
 func (f fixture) sourceDiff(t *testing.T, code int, opts ...string) (string, string) {
 	t.Helper()
 	var out, diag bytes.Buffer
-	argv := append([]string{"install", "--home", f.home, "--source-diff"}, opts...)
+	argv := append([]string{"diff", "--home", f.home, "--source"}, opts...)
 	if got := cli(append(argv, filepath.Dir(f.config)), strings.NewReader(""), &out, &diag); got != code {
 		t.Fatalf("exit %d: %s", got, diag.String())
 	}
@@ -67,7 +67,7 @@ func TestDiff(t *testing.T) {
 	put(t, f.src+"/mode", "unchanged")
 	put(t, f.src+"/binary", "old\x00")
 	f.sync(t, "", 0)
-	if got := f.sync(t, "", 0, "--source-diff"); got != "" {
+	if got, _ := f.sourceDiff(t, 0); got != "" {
 		t.Fatal(got)
 	}
 	put(t, f.home+"/base", "installed\n")
@@ -91,11 +91,12 @@ func TestDiff(t *testing.T) {
 	if strings.Contains(got, "installed") || strings.Contains(diag, "CONFLICT") {
 		t.Fatal(got, diag)
 	}
-	if strings.Contains(got, "secret") || f.sync(t, "", 2, "--source-diff", "-q") != "" {
+	if quiet, _ := f.sourceDiff(t, 2, "-q"); strings.Contains(got, "secret") || quiet != "" {
 		t.Fatal(got)
 	}
 	var entries []reportEntry
-	check(t, json.Unmarshal([]byte(f.sync(t, "", 2, "--source-diff", "--json")), &entries))
+	raw, _ := f.sourceDiff(t, 2, "--json")
+	check(t, json.Unmarshal([]byte(raw), &entries))
 	if len(entries) != 5 || !strings.Contains(entries[0].Diff, "-deployed") || !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal("incorrect JSON or changed home")
 	}
@@ -105,11 +106,11 @@ func TestReportSelection(t *testing.T) {
 	f := setup(t)
 	put(t, f.config, `mappings = [{src = "src", tags = ["mac"]}]`)
 	before := snapshot(t, f.home)
-	f.sync(t, "", 2, "--source-diff", "--tags", "mac")
+	f.sourceDiff(t, 2, "--tags", "mac")
 	for _, args := range [][]string{
 		{"diff", f.config}, {"status", f.config}, {"status", "-t", "mac"},
-		{"install", "--diff"}, {"diff", "--source-diff"}, {"status", "--source-diff"}, {"uninstall", "--status"}, {"uninstall", "--source-diff"},
-		{"status", "--force"}, {"diff", "--lazy"}, {"install", "--source-diff", "--interactive"},
+		{"install", "--diff"}, {"diff", "--source-diff"}, {"status", "--source"}, {"uninstall", "--status"}, {"uninstall", "--source"},
+		{"status", "--force"}, {"diff", "--lazy"}, {"install", "--source-diff"}, {"install", "--source"}, {"diff", "--source", "--interactive"}, {"diff", "--tags", "mac"}, {"diff", "--source", "a", "b"},
 	} {
 		f.invoke(t, "", 1, args...)
 	}
@@ -149,11 +150,11 @@ func TestSourceOnlyChange(t *testing.T) {
 	if got := f.invoke(t, "", 0, "status", "--verbose"); !strings.Contains(got, "KEEP") {
 		t.Fatal(got)
 	}
-	if got := f.sync(t, "", 2, "--source-diff"); !strings.Contains(got, "+source update") {
+	if got, _ := f.sourceDiff(t, 2); !strings.Contains(got, "+source update") {
 		t.Fatal(got)
 	}
 	f.sync(t, "", 0)
-	f.sync(t, "", 0, "--source-diff")
+	f.sourceDiff(t, 0)
 	f.invoke(t, "", 0, "status")
 }
 
@@ -263,5 +264,27 @@ func TestSourceDiffSkipsUnownedParents(t *testing.T) {
 	got, diag := f.sourceDiff(t, 2)
 	if !strings.Contains(diag, "source path changed") || !strings.Contains(got, "--- a/base") {
 		t.Fatal(got, diag)
+	}
+}
+
+func TestSourceDiffDefaultDirectory(t *testing.T) {
+	f := setup(t)
+	root := filepath.Dir(f.config)
+	t.Chdir(root)
+	f.invoke(t, "", 0, "install")
+	put(t, f.src+"/base", "incoming\n")
+	before := snapshot(t, f.home)
+	implicit := f.invoke(t, "", 2, "diff", "--source")
+	if !strings.Contains(implicit, "+incoming") {
+		t.Fatal(implicit)
+	}
+	t.Chdir(t.TempDir())
+	f.invoke(t, "", 1, "diff", "--source")
+	if explicit := f.invoke(t, "", 2, "diff", "--source", root); explicit != implicit {
+		t.Fatal(explicit)
+	}
+	f.invoke(t, "", 0, "diff")
+	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
+		t.Fatal("diff wrote to home")
 	}
 }

@@ -43,10 +43,10 @@ A null flag means the comparison is unavailable. Local reports and uninstall do 
 ```sh
 dotsync status --json
 dotsync diff --json
-dotsync install --source-diff --json
+dotsync diff --source --json
 ```
 
-`status` lists managed paths. `diff` compares deployed bytes with local bytes. `install --source-diff` compares the same deployed bytes with the selected sources. Use the same tags and checkout as the preview. Only the install plan shows how the two sides reconcile. These read-only reports exit 2 on differences. Diffs may contain secrets. Keep them local and inspect only the relevant entries. For missing or abbreviated diffs, check object types, digests, modes and `detail`.
+`status` lists managed paths. `diff` compares deployed bytes with local bytes. `diff --source` compares the same deployed bytes with the selected sources. Use the same tags and checkout as the preview. Only the install plan shows how the two sides reconcile. These read-only reports exit 2 on differences. Diffs may contain secrets. Keep them local and inspect only the relevant entries. For missing or abbreviated diffs, check object types, digests, modes and `detail`.
 
 ## 3. Choose a resolution per file
 

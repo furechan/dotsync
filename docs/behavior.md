@@ -11,7 +11,7 @@ Run `dotsync install --dry-run --verbose` to see every decision, including uncha
 
 The [read-only reports](cli.md#read-only-reports) compare different states.
 
-| Change since deployment | `diff` | `install --source-diff` | `install -n` |
+| Change since deployment | `diff` | `diff --source` | `install -n` |
 | --- | --- | --- | --- |
 | Only the source changed | Clean | Incoming edits | Replace |
 | Only the installed file changed | Local edits | Clean | Conflict |
@@ -49,7 +49,7 @@ A mode mismatch prevents fast-forwarding. Unmanaged files that differ and local 
 | `REPLACE` | Install the requested copy over the existing file or symlink. |
 | `DELETE` | Remove an obsolete file or link at a previously owned path. |
 
-Declining or using `--lazy` leaves the file untouched. If the configuration still requests the file, dotsync keeps its prior ownership and snapshot. For example, if you deployed A, edited the installed copy to B and changed the source to C, skipping the update keeps A in the ledger. `dotsync diff` shows A to B and `dotsync install --source-diff` shows A to C.
+Declining or using `--lazy` leaves the file untouched. If the configuration still requests the file, dotsync keeps its prior ownership and snapshot. For example, if you deployed A, edited the installed copy to B and changed the source to C, skipping the update keeps A in the ledger. `dotsync diff` shows A to B and `dotsync diff --source` shows A to C.
 
 A skipped unmanaged file stays unmanaged. Skipping deletion of an obsolete file releases ownership, including during uninstall. A dry run never changes ownership.
 

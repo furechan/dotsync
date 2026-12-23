@@ -93,7 +93,7 @@ Suppose you edited the installed `~/.zshenv` and want the checkout version back.
 
 ```sh
 dotsync diff
-dotsync install --source-diff
+dotsync diff --source
 dotsync install -n
 ```
 
@@ -138,16 +138,16 @@ Use the same disposable home for these [read-only reports](docs/cli.md#read-only
 ```sh
 dotsync status --home "$demo"
 dotsync diff --home "$demo"
-dotsync install --home "$demo" --source-diff
+dotsync diff --source --home "$demo"
 ```
 
-Both diffs use the last deployment as their starting point. **The ledger stores plaintext copies of managed files.**
+Both diffs use the last deployment as their starting point. Like `install`, `diff --source` defaults to the current directory and accepts a checkout path and tags. Plain `diff` works without the checkout. **The ledger stores plaintext copies of managed files.**
 
 | Command | Question |
 | --- | --- |
 | `dotsync status` | Which installed paths changed locally? |
 | `dotsync diff` | What did I edit locally? |
-| `dotsync install --source-diff` | What changed in the selected sources since deployment? |
+| `dotsync diff --source` | What changed in the selected sources since deployment? |
 | `dotsync install --dry-run` | What would dotsync do, and which paths conflict? |
 
 For either diff, redirect stdout to save a [unified text patch](docs/cli.md#read-only-reports). Diagnostics go to stderr. Reports return 2 for differences, 0 when clean and 1 for errors.

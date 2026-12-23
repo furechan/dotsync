@@ -111,8 +111,8 @@ func (t *tree) load(dry bool, request *planRequest) error {
 		if request.bound && (request.command == "uninstall" || request.command == "restore") {
 			t.protected = append(t.protected, root)
 		}
-		if request.bound && request.command == "install" && request.directory != root {
-			return fmt.Errorf("home is managed by %s, cannot install from %s. Run dotsync uninstall first", root, request.directory)
+		if request.bound && request.usesCheckout() && request.directory != root {
+			return fmt.Errorf("home is managed by %s, cannot use checkout %s. Run dotsync uninstall first", root, request.directory)
 		}
 	default:
 		return fmt.Errorf("unsupported ledger version %d", version)

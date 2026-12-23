@@ -11,6 +11,7 @@ title: CLI reference · dotsync
 dotsync install [options] [directory]
 dotsync status [options]
 dotsync diff [options]
+dotsync diff --source [options] [directory]
 dotsync uninstall [options]
 dotsync restore [--mode | --content] [options] path
 dotsync adopt [--force] [options] path
@@ -20,7 +21,7 @@ dotsync override --list
 dotsync override --clear path
 ```
 
-A bare `dotsync` prints help. Only `install` accepts a checkout directory and tags. Place options before positional arguments. The default directory is `.`. Installation fails if that directory lacks `dotsync.toml`. There is no parent search or explicit config file argument.
+A bare `dotsync` prints help. `install` and `diff --source` accept a checkout directory and tags. Place options before positional arguments. Both commands default to the current working directory (`.`) and require `dotsync.toml` there. The stored checkout path guards against switching repositories. From another directory, pass the checkout explicitly, for example `dotsync diff --source ~/dotfiles`. There is no parent search or explicit config file argument.
 
 **Each install defines the whole deployment.** Include every tag you want to keep. Omitting a tag can delete previously installed files.
 
@@ -33,7 +34,7 @@ dotsync install ~/dotfiles
 
 | Option | Effect |
 | --- | --- |
-| `--source-diff` | Compare the last deployment with the selected sources. Only valid with `install`. |
+| `--source` | Compare the last deployment with the selected sources. Only valid with `diff`. |
 | `-n, --dry-run` | Preview without prompting or writing. |
 | `-t, --tags LIST` | Select tags when the config omits `tags_file`. `-t mac -t sops` equals `--tags mac,sops`. |
 | `--home DIR` | Use an existing directory for files and ownership records. Defaults to `$HOME`. |
@@ -56,7 +57,7 @@ The four conflict modes are mutually exclusive. `--quiet` is incompatible with `
 ```sh
 dotsync status
 dotsync diff
-dotsync install --source-diff ~/dotfiles
+dotsync diff --source ~/dotfiles
 ```
 
 **Local changes.** `status` compares managed paths to their recorded hashes, permissions and types. It reports `MODIFIED`, `MISSING`, `TYPE` or `BLOCK`. Unmanaged files are ignored. An absent or empty ledger produces a clean local report.
@@ -64,7 +65,7 @@ dotsync install --source-diff ~/dotfiles
 **Two diffs, one baseline.** Lines beginning with `-` show the deployed snapshot. The command selects which version supplies the `+` lines.
 
 - `dotsync diff` reads the installed files. It works without a checkout.
-- `dotsync install --source-diff [directory]` reads the current configuration and sources without inspecting installed copies. Use the same checkout and tags you intend to install. This report includes additions, exclusions, removals, changed source paths and desired modes after applying `readonly`. Before the first installation, selected files appear as additions.
+- `dotsync diff --source [directory]` reads the current configuration and sources without inspecting installed copies. Use the same checkout and tags you intend to install. This report includes additions, exclusions, removals, changed source paths and desired modes after applying `readonly`. Before the first installation, selected files appear as additions.
 
 Source reports label changes `ADDED`, `REMOVED`, `MODIFIED` or `TYPE`. If a legacy record has no snapshot, a content difference gets a summary without a text hunk. Run `dotsync install --dry-run` to reconcile all three states and see conflicts, pending overrides and proposed actions. The former `install --diff` flag has been removed.
 
@@ -72,7 +73,7 @@ To save a unified diff for review, redirect stdout. Path summaries and diagnosti
 
 ```sh
 dotsync diff > local.patch
-dotsync install --source-diff > incoming.patch
+dotsync diff --source > incoming.patch
 ```
 
 Both patches use `a/` and `b/` paths relative to the selected home. They describe changes from the last deployment, so they may no longer apply to a locally edited tree. Use dotsync to deploy so conflict checks run and the ledger stays current.
@@ -239,7 +240,7 @@ dotsync install --dry-run --json
 
 Use both flags for a read-only preview. `--json` alone can apply changes. Prompts and errors go to stderr. Capture both streams separately.
 
-For [automated diagnosis](resolution.md), check entries with a nonempty `conflicts` array and no matching `override`. Compare `actual` with `owned` to identify local edits and with `desired` to understand the proposed operation. Use `dotsync diff --json` for local content changes or `dotsync install --source-diff --json` for incoming changes. These diffs can include sensitive file contents.
+For [automated diagnosis](resolution.md), check entries with a nonempty `conflicts` array and no matching `override`. Compare `actual` with `owned` to identify local edits and with `desired` to understand the proposed operation. Use `dotsync diff --json` for local content changes or `dotsync diff --source --json` for incoming changes. These diffs can include sensitive file contents.
 
 If resolution stops the plan, all entries have `result` set to `aborted`. This includes unaffected paths. If execution fails on a path, that entry has `result` set to `failed` and an `error` message. Earlier operations can already have taken effect. Errors before a plan exists, such as invalid TOML, are reported on stderr without a JSON plan.
 

@@ -15,7 +15,7 @@ dotsync builds one plan per home. It merges three views of each destination by a
 
 The ledger lets dotsync distinguish a source change from a local edit. A preview builds the same plan as a sync and stops before prompts or writes.
 
-`status` and `diff` inspect managed destinations without reading configuration or sources. `install --source-diff` discovers the desired files using the supplied directory and tags without inspecting destinations. Both diffs verify stored bytes against the deployed digest and read only the selected comparison side. All three reports take a shared home lock and skip execution.
+`status` and `diff` inspect managed destinations without reading configuration or sources. `diff --source` discovers the desired files using the supplied directory and tags without inspecting destinations. Both diffs verify stored bytes against the deployed digest and read only the selected comparison side. All three reports take a shared home lock and skip execution.
 
 `uninstall` skips discovery and starts with an empty desired tree. Ledger loading, planning, conflict resolution and execution follow the same path as an install. An install with no active mappings still fails before cleanup.
 
