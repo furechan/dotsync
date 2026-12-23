@@ -47,7 +47,7 @@ These flags are in the development build. Run `dotsync --help` to check availabi
 
 ```sh
 dotsync --status
-dotsync --status --home "$demo" --json
+dotsync --status --json
 dotsync --diff --tags mac,sops dotsync.json
 ```
 
@@ -117,7 +117,9 @@ On exit code `0` or `2`, stdout contains a JSON array including unchanged paths.
 | --- | --- |
 | `path` | Absolute destination |
 | `desired`, `owned`, `actual` | Requested object, ownership record and observed object |
-| `action` | [Proposed operation](behavior.md#reconciliation-matrix) |
+| `action` | [Proposed operation](behavior.md#reconciliation-matrix) or the status of a managed path |
+| `detail` | Explanation of a reported difference, when available |
+| `diff` | Unified text changes for a file, when available |
 | `conflict` | Reason for a conflict, when present |
 | `result` | After execution, `ok` or `skipped`. Parents created during ledger setup report `unmanaged`. |
 
