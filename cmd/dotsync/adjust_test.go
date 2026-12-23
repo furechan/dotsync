@@ -105,7 +105,7 @@ func TestOverrideWorkflow(t *testing.T) {
 	if got := f.sync(t, "", 0, "-n"); strings.Count(got, "OVERRIDE") != 2 {
 		t.Fatal(got)
 	}
-	if got := f.sync(t, "", 2, "--diff", "--json"); strings.Count(got, `"override":true`) != 2 {
+	if got := f.sync(t, "", 0, "-n", "--json"); strings.Count(got, `"override":true`) != 2 {
 		t.Fatal(got)
 	}
 	f.sync(t, "", 0)

@@ -11,13 +11,14 @@ Run `dotsync install --dry-run --verbose` to see every decision, including uncha
 
 The [read-only reports](cli.md#read-only-reports) compare different states.
 
-| Change since sync | `status` | `diff` | `install --diff` with the same mappings |
+| Change since deployment | `diff` | `install --source-diff` | `install -n` |
 | --- | --- | --- | --- |
-| Only the source changed | Clean | Clean | Incoming edits |
-| Only the installed file changed | Modified | Local edits | Proposed replacement with conflict |
-| Both files changed differently | Modified | Local edits against the snapshot | Current files compared with conflict |
-| An installed file disappeared | Missing | Deleted lines from the snapshot | Copy from the source |
-| A source file disappeared | Clean | Clean | Delete the managed copy |
+| Only the source changed | Clean | Incoming edits | Replace |
+| Only the installed file changed | Local edits | Clean | Conflict |
+| Both files changed differently | Local edits | Incoming edits | Conflict |
+| Both changed identically, including mode | Local edits | Same edits | Fast-forward |
+| An installed file disappeared | Removed locally | Clean | Copy |
+| A source file disappeared | Clean | Removed from selection | Delete unchanged copy |
 
 ## Reconciliation matrix
 
@@ -48,7 +49,7 @@ A mode mismatch prevents fast-forwarding. Unmanaged files that differ and local 
 | `REPLACE` | Install the requested copy over the existing file or symlink. |
 | `DELETE` | Remove an obsolete file or link at a previously owned path. |
 
-Declining or using `--lazy` leaves the file untouched. If the configuration still requests the file, dotsync keeps its prior ownership and snapshot. For example, if you deployed A, edited the installed copy to B and changed the source to C, skipping the update keeps A in the ledger. `dotsync diff` shows A to B and `dotsync install --diff` previews B to C.
+Declining or using `--lazy` leaves the file untouched. If the configuration still requests the file, dotsync keeps its prior ownership and snapshot. For example, if you deployed A, edited the installed copy to B and changed the source to C, skipping the update keeps A in the ledger. `dotsync diff` shows A to B and `dotsync install --source-diff` shows A to C.
 
 A skipped unmanaged file stays unmanaged. Skipping deletion of an obsolete file releases ownership, including during uninstall. A dry run never changes ownership.
 

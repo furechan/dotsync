@@ -128,7 +128,7 @@ func decide(want, owned, actual object, empty bool) decision {
 
 // Compare both sides to the last deployment before resolution changes the
 // plan. A missing baseline or unobserved side is unknown, never unchanged.
-func classifyPlan(plan []*node, command string) {
+func classifyPlan(plan []*node, request *planRequest) {
 	for _, n := range plan {
 		if n.Conflicts == nil {
 			n.Conflicts = []string{}
@@ -136,11 +136,11 @@ func classifyPlan(plan []*node, command string) {
 		if n.Owned.Kind == missing {
 			continue
 		}
-		if command == "install" {
+		if request.command == "install" {
 			changed := n.Desired != n.Owned
 			n.SourceChanged = &changed
 		}
-		if slices.Contains(n.Conflicts, "parent") {
+		if request.sourceDiff || slices.Contains(n.Conflicts, "parent") {
 			continue
 		}
 		changed := n.Owned.Kind != n.Actual.Kind || n.Owned.Kind == file && len(fileChanges(n.Owned, n.Actual)) > 0

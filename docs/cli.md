@@ -33,7 +33,7 @@ dotsync install ~/dotfiles
 
 | Option | Effect |
 | --- | --- |
-| `--diff` | Preview an installation with unified text diffs on stdout and actions on stderr. Only valid with `install`. |
+| `--source-diff` | Compare the last deployment with the selected sources. Only valid with `install`. |
 | `-n, --dry-run` | Preview without prompting or writing. |
 | `-t, --tags LIST` | Select tags when the config omits `tags_file`. `-t mac -t sops` equals `--tags mac,sops`. |
 | `--home DIR` | Use an existing directory for files and ownership records. Defaults to `$HOME`. |
@@ -56,22 +56,26 @@ The four conflict modes are mutually exclusive. `--quiet` is incompatible with `
 ```sh
 dotsync status
 dotsync diff
-dotsync install --diff ~/dotfiles
+dotsync install --source-diff ~/dotfiles
 ```
 
-**Local changes.** `status` compares managed paths to their recorded hashes, permissions and types. It reports `MODIFIED`, `MISSING`, `TYPE` or `BLOCK`. Unmanaged files are ignored. An absent or empty ledger produces a clean report.
+**Local changes.** `status` compares managed paths to their recorded hashes, permissions and types. It reports `MODIFIED`, `MISSING`, `TYPE` or `BLOCK`. Unmanaged files are ignored. An absent or empty ledger produces a clean local report.
 
-**Local edits.** `diff` compares installed files with the most recent deployment snapshot without opening the checkout. Lines beginning with `-` show deployed contents and `+` lines show local edits. For older records without a snapshot, dotsync uses the recorded source only if its digest still matches. Otherwise it reports that the original contents are unavailable.
+**Two diffs, one baseline.** Lines beginning with `-` show the deployed snapshot. The command selects which version supplies the `+` lines.
 
-**Deployment preview.** `install --diff` takes the same directory and tags as an install. It includes incoming changes, conflicts, ownership changes and deletions. Here `-` shows installed lines and `+` shows selected source lines. Use `install --dry-run` for actions without file contents.
+- `dotsync diff` reads the installed files. It works without a checkout.
+- `dotsync install --source-diff [directory]` reads the current configuration and sources without inspecting installed copies. Use the same checkout and tags you intend to install. This report includes additions, exclusions, removals, changed source paths and desired modes after applying `readonly`. Before the first installation, selected files appear as additions.
 
-To save a unified diff for review, redirect stdout. Action labels, conflicts and diagnostics remain visible on stderr.
+Source reports label changes `ADDED`, `REMOVED`, `MODIFIED` or `TYPE`. If a legacy record has no snapshot, a content difference gets a summary without a text hunk. Run `dotsync install --dry-run` to reconcile all three states and see conflicts, pending overrides and proposed actions. The former `install --diff` flag has been removed.
+
+To save a unified diff for review, redirect stdout. Path summaries and diagnostics remain visible on stderr.
 
 ```sh
-dotsync install --diff > changes.patch
+dotsync diff > local.patch
+dotsync install --source-diff > incoming.patch
 ```
 
-The patch uses `a/` and `b/` paths relative to the selected home. It includes proposed text edits even when a conflict would stop installation. Run `git apply --check` from a disposable copy of the destination tree to check the patch. Use dotsync to deploy so conflict checks run and the ledger stays current.
+Both patches use `a/` and `b/` paths relative to the selected home. They describe changes from the last deployment, so they may no longer apply to a locally edited tree. Use dotsync to deploy so conflict checks run and the ledger stays current.
 
 Mode changes, ownership updates, empty-file creation or deletion, and changes of object type have no text hunks. An empty patch can still accompany exit 2. Use `--json` for the full structured report on stdout.
 
@@ -130,7 +134,7 @@ Patterns without a slash match file and directory names at any depth. Patterns w
 
 Patterns use case-sensitive Go filepath globs. `*` and `?` stay within a single path component, and `[abc]` matches one listed character. There is no recursive `**` operator. Empty, absolute or malformed patterns stop the install.
 
-**Excluding a previously managed file makes its destination obsolete** unless another mapping supplies it. Preview with `dotsync install --diff`. Unchanged copies are deleted and local edits trigger a conflict.
+**Excluding a previously managed file makes its destination obsolete** unless another mapping supplies it. Preview with `dotsync install -n`. Unchanged copies are deleted and local edits trigger a conflict.
 
 ### Mapping fields
 
@@ -202,7 +206,7 @@ On the next install, `FAST-FORWARD` updates the ledger if the current mapping re
 ### Override
 
 ```sh
-dotsync install --diff ~/dotfiles
+dotsync install -n ~/dotfiles
 dotsync override ~/.zshrc
 dotsync override --list
 dotsync install -n ~/dotfiles
@@ -235,11 +239,11 @@ dotsync install --dry-run --json
 
 Use both flags for a read-only preview. `--json` alone can apply changes. Prompts and errors go to stderr. Capture both streams separately.
 
-For [automated diagnosis](resolution.md), check entries with a nonempty `conflicts` array and no matching `override`. Compare `actual` with `owned` to identify local edits and with `desired` to understand the proposed operation. Use `dotsync diff --json` for local content changes or `dotsync install --diff --json` for incoming changes. These diffs can include sensitive file contents.
+For [automated diagnosis](resolution.md), check entries with a nonempty `conflicts` array and no matching `override`. Compare `actual` with `owned` to identify local edits and with `desired` to understand the proposed operation. Use `dotsync diff --json` for local content changes or `dotsync install --source-diff --json` for incoming changes. These diffs can include sensitive file contents.
 
 If resolution stops the plan, all entries have `result` set to `aborted`. This includes unaffected paths. If execution fails on a path, that entry has `result` set to `failed` and an `error` message. Earlier operations can already have taken effect. Errors before a plan exists, such as invalid TOML, are reported on stderr without a JSON plan.
 
-For deployment plans and reports, exit code `0` or `2` comes with a JSON array on stdout including unchanged paths. The local reports list only ledger entries and leave `desired` empty. Reports can include `detail` for a human-readable explanation and `diff` for unified text changes.
+For deployment plans and reports, exit code `0` or `2` comes with a JSON array on stdout including unchanged paths. Local reports list only ledger entries and leave `desired` empty. Source reports leave `actual` empty and `destination_changed` null. Reports can include `detail` for a human-readable explanation and `diff` for unified text changes.
 
 | Field | Meaning |
 | --- | --- |
@@ -250,7 +254,7 @@ For deployment plans and reports, exit code `0` or `2` comes with a JSON array o
 | `diff` | Unified text changes for a file, when available |
 | `conflict` | Human-readable reason for a conflict, when present |
 | `conflicts` | Machine-readable reason codes, or an empty array for a conflict-free entry |
-| `source_changed` | Whether the desired kind, source path, digest or deployed mode differs from the ledger. Only available for install plans with an ownership record. |
+| `source_changed` | Whether the desired kind, source path, digest or deployed mode differs from the ledger. Available for install plans and source reports with an ownership record. |
 | `destination_changed` | Whether the observed kind, digest or mode differs from the ledger. Requires an ownership record and an observable destination. |
 | `override` | `true` when the pending approval matches this install action |
 | `result` | `aborted`, `ok`, `skipped`, `failed` or `unmanaged` for parents created during ledger setup. Absent for previews and pending operations. |

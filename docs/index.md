@@ -48,7 +48,7 @@ dotsync install --tags mac
 
 ## Review changes
 
-Use `dotsync status` to list local changes and `dotsync diff` to see the edits. Use `dotsync install --diff --tags mac` to review the full deployment. These [read-only reports](cli.md#read-only-reports) exit with 2 for differences. See [Resolving conflicts](resolution.md) for a step-by-step workflow.
+Use `dotsync status` to list local changes and `dotsync diff` to see the edits. Use `dotsync install --source-diff --tags mac` to compare the selected sources with the last deployment. Preview actions and conflicts with `dotsync install -n --tags mac`. These [read-only reports](cli.md#read-only-reports) exit with 2 for differences. See [Resolving conflicts](resolution.md) for a step-by-step workflow.
 
 ## Preview removal
 

@@ -26,7 +26,7 @@ const help = `Usage: dotsync install [options] [directory]
 
   install    Apply dotsync.toml from directory (default: current directory)
   status     Check managed paths against the last deployment
-  diff       Show local edits against deployed snapshots
+  diff       Show local changes since the last deployment
   uninstall  Remove managed files from the selected home
 
   restore    Restore deployed contents and mode, or just --content or --mode
@@ -39,7 +39,7 @@ Use either --tags or tags_file. Dropping a tag can remove files.
 Place options before paths. Relative paths start in the working directory.
 File commands must target a path inside the selected home.
 
-      --diff             Preview install: unified diffs on stdout, actions on stderr
+      --source-diff      Show source changes since the last deployment (install only)
   -n, --dry-run          Preview without writing or prompting
       --home DIR         Use DIR for files and state (default $HOME)
   -t, --tags LIST        Select comma-separated tags (repeatable)
@@ -127,9 +127,9 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		flags.BoolVar(&list, "list", false, "list pending overrides")
 		flags.BoolVar(&clear, "clear", false, "revoke an override")
 	}
-	var installDiff bool
+	var sourceDiff bool
 	if command == "install" {
-		flags.BoolVar(&installDiff, "diff", false, "preview all installation changes")
+		flags.BoolVar(&sourceDiff, "source-diff", false, "compare deployment snapshots with current sources")
 	}
 	home := flags.String("home", os.Getenv("HOME"), "installation home")
 	structured := flags.Bool("json", false, "emit the complete plan as JSON")
@@ -146,7 +146,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 			overrideCase = true
 		}
 	})
-	report := command == "status" || command == "diff" || installDiff
+	report := command == "status" || command == "diff" || sourceDiff
 	modes := 0
 	for _, enabled := range []bool{strict, interactive, lazy, force} {
 		if enabled {
@@ -200,7 +200,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	if !overrideCase {
 		*fold = filesystemFold
 	}
-	request := planRequest{command: command, directory: flags.Arg(0), tags: strings.Join(tags, ","), filesystemFold: filesystemFold}
+	request := planRequest{command: command, sourceDiff: sourceDiff, directory: flags.Arg(0), tags: strings.Join(tags, ","), filesystemFold: filesystemFold}
 	if adjust {
 		request.directory = ""
 		request.modeOnly, request.contentOnly, request.force = modeOnly, contentOnly, force
@@ -226,10 +226,10 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		return 1
 	}
 	if *structured {
-		classifyPlan(plan, command)
+		classifyPlan(plan, &request)
 	}
 	if report {
-		code, err := writeReport(lock, plan, command, verbose, quiet, *structured, out, diagnostic)
+		code, err := writeReport(lock, plan, &request, verbose, quiet, *structured, out, diagnostic)
 		if err != nil {
 			fmt.Fprintln(diagnostic, "dotsync:", err)
 			return 1
@@ -323,6 +323,7 @@ func failureReport(plan []*node, structured bool, out, diagnostic io.Writer, cod
 }
 
 type planRequest struct {
+	sourceDiff                   bool
 	modeOnly, contentOnly, force bool
 	command, directory, tags     string
 	effectiveTags                []string
@@ -376,6 +377,9 @@ func buildPlan(home string, request *planRequest, fold, dry bool) ([]*node, erro
 	case "install", "uninstall":
 		if err := t.checkSources(request.filesystemFold); err != nil {
 			return nil, err
+		}
+		if request.sourceDiff {
+			return t.sourceReport(), nil
 		}
 		plan, err := t.plan()
 		if err == nil && request.command == "install" {

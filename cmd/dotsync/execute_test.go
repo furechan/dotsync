@@ -480,7 +480,7 @@ func TestStrictDiagnostics(t *testing.T) {
 			t.Fatal(n)
 		}
 	}
-	for _, mode := range []string{"--lazy", "--force", "--interactive", "--diff"} {
+	for _, mode := range []string{"--lazy", "--force", "--interactive", "--source-diff"} {
 		f.sync(t, "", 1, "--strict", mode)
 	}
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {

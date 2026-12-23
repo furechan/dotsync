@@ -64,7 +64,7 @@ func TestLocalDiff(t *testing.T) {
 	check(t, os.Remove(f.config))
 	before := snapshot(t, f.home)
 	got := f.invoke(t, "", 2, "diff")
-	for _, part := range []string{"-original\n+local", "-removed", "+++ /dev/null", "mode changed from 0644 to 0600"} {
+	for _, part := range []string{"-original\n+local", "-removed", "+++ /dev/null"} {
 		if !strings.Contains(got, part) {
 			t.Fatalf("missing %q in %s", part, got)
 		}

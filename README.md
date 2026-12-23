@@ -83,7 +83,7 @@ Review the preview, especially deletions. To install Git, Zsh, Mac’s read-only
 dotsync install
 ```
 
-**Strict mode is the default.** A planning conflict stops the whole install and prints the conflicting paths. Review changes with `dotsync install --diff` or use `dotsync install --interactive` to decide file by file. For automation, see [JSON diagnostics](docs/cli.md#json-output).
+**Strict mode is the default.** A planning conflict stops the whole install and prints the conflicting paths. Review actions with `dotsync install --dry-run` or use `dotsync install --interactive` to decide file by file. For automation, see [JSON diagnostics](docs/cli.md#json-output).
 
 On Orb, put `orb` in `dotsync.tags` and run `dotsync install` for Git, Zsh and Orb’s AWS config. Choose only one of `mac` and `orb` because both supply `~/.aws/config`.
 
@@ -92,7 +92,9 @@ On Orb, put `orb` in `dotsync.tags` and run `dotsync install` for Git, Zsh and O
 Suppose you edited the installed `~/.zshenv` and want the checkout version back. From the checkout, inspect the proposed change first.
 
 ```sh
-dotsync install --diff
+dotsync diff
+dotsync install --source-diff
+dotsync install -n
 ```
 
 If the preview shows a `REPLACE` conflict for `~/.zshenv` and you want to discard its local edits, approve just that path. Skip this step on a clean install.
@@ -136,10 +138,19 @@ Use the same disposable home for these [read-only reports](docs/cli.md#read-only
 ```sh
 dotsync status --home "$demo"
 dotsync diff --home "$demo"
-dotsync install --home "$demo" --diff
+dotsync install --home "$demo" --source-diff
 ```
 
-`status` lists local changes since deployment. `diff` compares against the last deployed contents, even without the checkout. **The ledger stores plaintext copies of managed files.** After a pull, `install --diff` also shows incoming changes. Redirect stdout to save a [unified text patch](docs/cli.md#read-only-reports). Actions and conflict diagnostics go to stderr. Reports return 2 for differences, 0 when clean and 1 for errors.
+Both diffs use the last deployment as their starting point. **The ledger stores plaintext copies of managed files.**
+
+| Command | Question |
+| --- | --- |
+| `dotsync status` | Which installed paths changed locally? |
+| `dotsync diff` | What did I edit locally? |
+| `dotsync install --source-diff` | What changed in the selected sources since deployment? |
+| `dotsync install --dry-run` | What would dotsync do, and which paths conflict? |
+
+For either diff, redirect stdout to save a [unified text patch](docs/cli.md#read-only-reports). Diagnostics go to stderr. Reports return 2 for differences, 0 when clean and 1 for errors.
 
 ## Remove managed files
 

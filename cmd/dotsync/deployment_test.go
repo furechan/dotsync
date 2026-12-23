@@ -50,7 +50,7 @@ func TestTagsFile(t *testing.T) {
 	before := snapshot(t, f.home)
 	f.sync(t, "", 1, "--tags", "mac,tools")
 	f.sync(t, "", 1, "--dry-run", "-t", "mac")
-	f.sync(t, "", 1, "--diff", "--tags=tools")
+	f.sync(t, "", 1, "--source-diff", "--tags=tools")
 	put(t, tags, "")
 	f.sync(t, "", 1, "--force", "-t", "mac")
 	check(t, os.Remove(tags))
@@ -92,7 +92,7 @@ func TestSourceBinding(t *testing.T) {
 	before := snapshot(t, f.home)
 	other.sync(t, "", 1, "--force")
 	other.sync(t, "", 1, "--dry-run")
-	other.sync(t, "", 1, "--diff")
+	other.sync(t, "", 1, "--source-diff")
 	f.invoke(t, "", 2, "uninstall")
 	other.sync(t, "", 1, "--force")
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
@@ -164,7 +164,7 @@ func TestProtectCheckout(t *testing.T) {
 		put(t, f.config, fmt.Sprintf("mappings=[{src='src',dest='%s'}]", dest))
 		before := snapshot(t, home)
 		f.sync(t, "", 1, "--force")
-		f.invoke(t, "", 1, "install", "--diff", alias)
+		f.invoke(t, "", 1, "install", "--source-diff", alias)
 		if !reflect.DeepEqual(before, snapshot(t, home)) {
 			t.Fatal("modified checkout", dest)
 		}

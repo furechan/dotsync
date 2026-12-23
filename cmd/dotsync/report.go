@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -45,16 +46,42 @@ func (t *tree) status() ([]*node, error) {
 	return result, nil
 }
 
+// Source reports compare the selected mappings with the last deployment.
+// An existing parent directory may never have been owned, so only file
+// additions and changes to recorded paths can be inferred from the ledger.
+func (t *tree) sourceReport() []*node {
+	result := make([]*node, 0)
+	for _, n := range t.nodes {
+		switch {
+		case n.Owned.Kind == missing && n.Desired.Kind != file:
+			continue
+		case n.Owned.Kind == missing:
+			n.Action = "ADDED"
+		case n.Desired.Kind == missing:
+			n.Action = "REMOVED"
+		case n.Desired.Kind != n.Owned.Kind:
+			n.Action = "TYPE"
+		case n.Desired != n.Owned:
+			n.Action = "MODIFIED"
+		default:
+			n.Action = "KEEP"
+		}
+		result = append(result, n)
+	}
+	sort.Slice(result, func(i, j int) bool { return t.key(result[i].Path) < t.key(result[j].Path) })
+	return result
+}
+
 type reportEntry struct {
 	node
 	Detail string `json:"detail,omitempty"`
 	Diff   string `json:"diff,omitempty"`
 }
 
-func writeReport(home *os.File, plan []*node, command string, verbose, quiet, structured bool, out, diagnostic io.Writer) (int, error) {
-	patch := command == "install" && !structured
+func writeReport(home *os.File, plan []*node, request *planRequest, verbose, quiet, structured bool, out, diagnostic io.Writer) (int, error) {
+	source := request.sourceDiff
 	labels := out
-	if patch {
+	if request.command != "status" {
 		labels = diagnostic
 	}
 	code := 0
@@ -69,14 +96,21 @@ func writeReport(home *os.File, plan []*node, command string, verbose, quiet, st
 			continue
 		}
 		e := reportEntry{node: *n}
+		current := n.Actual
+		if source {
+			current = n.Desired
+		}
 		switch n.Action {
 		case "MODIFIED":
-			e.Detail = differences(n.Owned, n.Actual)
+			e.Detail = differences(n.Owned, current)
+			if source && n.Owned.Source != current.Source {
+				e.Detail = strings.TrimSpace(e.Detail + "  source path changed")
+			}
 		case "TYPE":
-			e.Detail = fmt.Sprintf("%s → %s", n.Owned.Kind, n.Actual.Kind)
+			e.Detail = fmt.Sprintf("%s → %s", n.Owned.Kind, current.Kind)
 		}
-		if command != "status" && n.Action != "KEEP" && n.Action != "BLOCK" {
-			if err := e.compare(home, command == "diff", patch); errors.Is(err, errLargeDiff) {
+		if request.command != "status" && n.Action != "KEEP" && n.Action != "BLOCK" {
+			if err := e.compare(home, current, source); errors.Is(err, errLargeDiff) {
 				e.Detail = strings.TrimSpace(e.Detail + "  " + err.Error())
 			} else if err != nil {
 				return 1, fmt.Errorf("%s: %w", n.Path, err)
@@ -87,12 +121,6 @@ func writeReport(home *os.File, plan []*node, command string, verbose, quiet, st
 			continue
 		}
 		line := fmt.Sprintf("%-9s %s", n.Action, n.Path)
-		if patch && n.unresolved() {
-			line = fmt.Sprintf("CONFLICT  %s (%s)", n.Path, n.Action)
-		}
-		if n.Override {
-			line += "  OVERRIDE"
-		}
 		if n.Conflict != "" {
 			line += "  " + n.Conflict
 		}
@@ -114,96 +142,57 @@ func writeReport(home *os.File, plan []*node, command string, verbose, quiet, st
 	return code, nil
 }
 
-func (e *reportEntry) compare(home *os.File, local, patch bool) error {
-	a, b := e.Actual, e.Desired
-	if local {
-		// Local diffs use the last deployment as the old side.
-		b = e.Owned
-		if b.Kind != file || (a.Kind != file && a.Kind != missing) {
-			return nil
-		}
-	}
-	if a.Kind != file && b.Kind != file {
+// Both reports use the deployed snapshot as the old side. Read only
+// the selected new side, even when the other side is unavailable.
+func (e *reportEntry) compare(home *os.File, current object, source bool) error {
+	if e.Owned.Digest == current.Digest || e.Action == "TYPE" {
 		return nil
 	}
-	// A text patch cannot represent changes of object type.
-	if patch && ((a.Kind != file && a.Kind != missing) || (b.Kind != file && b.Kind != missing)) {
-		return nil
-	}
-	if !local && a.Kind == file && b.Kind == file && a.Mode != b.Mode {
-		e.Detail = fmt.Sprintf("mode %04o → %04o", a.Mode, b.Mode)
-	}
-	if a.Digest == b.Digest {
-		return nil
+	rel, err := filepath.Rel(home.Name(), e.Path)
+	if err != nil {
+		return err
 	}
 	oldName, newName := "/dev/null", "/dev/null"
-	var old, newData []byte
-	var err error
-	if a.Kind == file {
-		oldName = e.Path
-		fd, openErr := parentFD(home, e.Path)
-		if openErr != nil {
-			return openErr
-		}
-		defer unix.Close(fd)
-		old, err = diffInput(fd, filepath.Base(e.Path), a)
-		if err != nil {
-			return err
-		}
-	}
-	if local && e.hasSnapshot {
-		newName = "deployed:" + e.Path
-		newData, err = storedContent(home.Name(), e.recordPath)
-		if err != nil {
-			return err
-		}
-		if fmt.Sprintf("sha256:%x", sha256.Sum256(newData)) != b.Digest {
-			return errors.New("ledger snapshot does not match digest")
-		}
-	} else if b.Kind == file {
-		// Pre-v2 records can only use a verified original source.
-		newName = b.Source
-		newData, err = diffInput(unix.AT_FDCWD, b.Source, b)
-		if local && err != nil && !errors.Is(err, errLargeDiff) {
-			reason := "source unavailable"
-			if errors.Is(err, errChanged) {
-				reason = "source also changed"
-				if a.Kind == file && bytes.Equal(old, newData) {
-					reason = "source and local contents now match"
-				}
-			}
-			e.Detail = strings.TrimSpace(e.Detail + "  " + reason + "; original contents unavailable")
+	var old, data []byte
+	if e.Owned.Kind == file {
+		if !e.hasSnapshot {
+			e.Detail = strings.TrimSpace(e.Detail + "  original contents unavailable")
 			return nil
 		}
+		oldName = patchLabel("a/" + rel)
+		old, err = storedContent(home.Name(), e.recordPath)
+		if err != nil {
+			return err
+		}
+		if fmt.Sprintf("sha256:%x", sha256.Sum256(old)) != e.Owned.Digest {
+			return errors.New("ledger snapshot does not match digest")
+		}
+	}
+	if current.Kind == file {
+		newName = patchLabel("b/" + rel)
+		if source {
+			data, err = diffInput(unix.AT_FDCWD, current.Source, current)
+		} else {
+			fd, openErr := parentFD(home, e.Path)
+			if openErr != nil {
+				return openErr
+			}
+			defer unix.Close(fd)
+			data, err = diffInput(fd, filepath.Base(e.Path), current)
+		}
 		if err != nil {
 			return err
 		}
 	}
-	for _, data := range [][]byte{old, newData} {
-		if bytes.IndexByte(data, 0) >= 0 || bytes.IndexByte(data, 0x1b) >= 0 || !utf8.Valid(data) {
+	for _, buf := range [][]byte{old, data} {
+		if bytes.IndexByte(buf, 0) >= 0 || bytes.IndexByte(buf, 0x1b) >= 0 || !utf8.Valid(buf) {
 			e.Detail = strings.TrimSpace(e.Detail + "  binary files differ")
 			return nil
 		}
 	}
-	if patch {
-		rel, err := filepath.Rel(home.Name(), e.Path)
-		if err != nil {
-			return err
-		}
-		if a.Kind == file {
-			oldName = patchLabel("a/" + rel)
-		}
-		if b.Kind == file {
-			newName = patchLabel("b/" + rel)
-		}
-		// Drop the library's optional command preamble.
-		_, body, _ := bytes.Cut(diff.Diff(oldName, old, newName, newData), []byte("\n"))
-		e.Diff = string(body)
-	} else if local {
-		e.Diff = string(diff.Diff(newName, newData, oldName, old))
-	} else {
-		e.Diff = string(diff.Diff(oldName, old, newName, newData))
-	}
+	// Drop the library's optional command preamble.
+	_, body, _ := bytes.Cut(diff.Diff(oldName, old, newName, data), []byte("\n"))
+	e.Diff = string(body)
 	return nil
 }
 
