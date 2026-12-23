@@ -12,3 +12,7 @@ func detectFold(fd int) bool {
 	flags, err := unix.IoctlGetInt(fd, unix.FS_IOC_GETFLAGS)
 	return err == nil && flags&fsCasefold != 0
 }
+
+func exchangeFiles(fd int, a, b string) error {
+	return unix.Renameat2(fd, a, fd, b, unix.RENAME_EXCHANGE)
+}

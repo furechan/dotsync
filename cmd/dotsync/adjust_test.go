@@ -82,7 +82,7 @@ func TestOverrideWorkflow(t *testing.T) {
 	root := filepath.Dir(f.config)
 	put(t, f.home+"/base", "local")
 	put(t, f.src+"/other", "same")
-	put(t, f.home+"/other", "same")
+	put(t, f.home+"/other", "different")
 	before := snapshot(t, f.home)
 	f.invoke(t, "", 0, "override", "-n", "base", root)
 	f.invoke(t, "", 0, "override", "--list")
@@ -97,7 +97,7 @@ func TestOverrideWorkflow(t *testing.T) {
 	f.invoke(t, "", 0, "override", f.home+"/other", root)
 	var entries []approval
 	check(t, json.Unmarshal([]byte(f.invoke(t, "", 0, "override", "--list", "--json")), &entries))
-	if len(entries) != 2 || entries[0].Action != "REPLACE" || entries[1].Action != "ADOPT" {
+	if len(entries) != 2 || entries[0].Action != "REPLACE" || entries[1].Action != "REPLACE" {
 		t.Fatal(entries)
 	}
 	f.invoke(t, "", 0, "override", "--clear", "base")

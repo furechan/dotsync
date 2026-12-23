@@ -11,3 +11,9 @@ func detectFold(fd int) bool {
 	sensitive, err := unix.Fpathconf(fd, pcCaseSensitive)
 	return err != nil || sensitive <= 0 // Preserve the macOS default if unavailable.
 }
+
+// An exchange requires both names to exist, even if the source was
+// removed between verification and publication.
+func exchangeFiles(fd int, a, b string) error {
+	return unix.RenameatxNp(fd, a, fd, b, unix.RENAME_SWAP)
+}

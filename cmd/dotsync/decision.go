@@ -71,7 +71,7 @@ func decide(want, owned, actual object, empty bool) decision {
 	}
 	if conflict != "" {
 		if actual.Kind == file && want.Kind == file && differences(want, actual) == "" {
-			return decision{"ADOPT", conflict}
+			return decision{Action: "FAST-FORWARD"}
 		}
 		if actual.Kind == dir || actual.Kind == other || want.Kind == dir {
 			return decision{"CONFLICT", conflict}

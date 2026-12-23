@@ -220,12 +220,12 @@ func sourceBytes(want object) ([]byte, error) {
 	return data, nil
 }
 
-func stage(fd int, want object, data []byte) error {
-	raw, err := unix.Openat(fd, pending, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0600)
+func stage(fd int, name string, want object, data []byte) error {
+	raw, err := unix.Openat(fd, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return err
 	}
-	f := os.NewFile(uintptr(raw), pending)
+	f := os.NewFile(uintptr(raw), name)
 	_, err = f.Write(data)
 	if err == nil {
 		err = f.Chmod(os.FileMode(want.Mode))
@@ -237,7 +237,7 @@ func stage(fd int, want object, data []byte) error {
 		err = closeErr
 	}
 	if err != nil {
-		unix.Unlinkat(fd, pending, 0)
+		unix.Unlinkat(fd, name, 0)
 		return err
 	}
 	return nil
@@ -282,7 +282,7 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 		}
 	}
 	if needsStage {
-		if err = stage(staging, n.Desired, content); err != nil {
+		if err = stage(staging, pending, n.Desired, content); err != nil {
 			return err
 		}
 		defer func() {
@@ -313,7 +313,7 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 		}
 	}
 	switch n.Action {
-	case "KEEP", "ADOPT":
+	case "KEEP", "FAST-FORWARD":
 	case "COPY", "REPLACE", "CONVERT", "CREATE":
 		if n.Desired.Kind == dir {
 			err = unix.Mkdirat(fd, name, 0777)
@@ -329,6 +329,9 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 	default:
 		return fmt.Errorf("unsupported action %s", n.Action)
 	}
+	if n.snapshot != nil {
+		return nil
+	} // Restore never changes the recorded baseline.
 	return record(db, n, n.Desired, content)
 }
 

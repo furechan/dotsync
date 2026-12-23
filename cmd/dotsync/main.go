@@ -17,7 +17,9 @@ const help = `Usage: dotsync install [options] [directory]
        dotsync status [options]
        dotsync diff [options]
        dotsync uninstall [options]
-       dotsync restore|forget [options] path
+       dotsync restore [--mode | --content] [options] path
+       dotsync adopt [--force] [options] path
+       dotsync forget [options] path
        dotsync override [options] path [directory]
        dotsync override --list
        dotsync override --clear path
@@ -27,7 +29,8 @@ const help = `Usage: dotsync install [options] [directory]
   diff       Show local edits against deployed snapshots
   uninstall  Remove managed files from the selected home
 
-  restore    Discard local changes and restore the deployed snapshot
+  restore    Restore deployed contents and mode, or just --content or --mode
+  adopt      Copy local contents into the existing source, preserving its mode
   forget     Drop ownership without touching the destination
   override   Allow one reviewed install conflict (--list or --clear path)
 
@@ -42,7 +45,7 @@ Place options before paths. Relative file paths start at home. With no command, 
       --strict           Stop before writing on any planning conflict (default)
   -i, --interactive      Ask about conflicts before applying changes
   -l, --lazy             Skip conflicts without changing files
-  -f, --force            Approve file replacement, adoption and deletion
+  -f, --force            Approve replacement/deletion or divergent source contents for adopt
       --ignore-case=BOOL Override filesystem case detection
       --json             Print the complete plan and results as JSON
   -v, --verbose          Include unchanged files and directories
@@ -70,7 +73,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	}
 	command := args[0]
 	switch command {
-	case "install", "uninstall", "status", "diff", "restore", "forget", "override":
+	case "install", "uninstall", "status", "diff", "restore", "forget", "override", "adopt":
 	default:
 		fmt.Fprintf(diagnostic, "dotsync: unknown command %q\n%s", command, help)
 		return 1
@@ -89,7 +92,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	}{
 		{[]string{"strict"}, &strict, "stop on planning conflicts (default)"},
 		{[]string{"lazy", "l"}, &lazy, "skip conflicts without changing files"},
-		{[]string{"force", "f"}, &force, "approve file replacements, adoptions and deletions"},
+		{[]string{"force", "f"}, &force, "approve replacements, deletions or divergent source contents"},
 		{[]string{"interactive", "i"}, &interactive, "ask about file conflicts"},
 		{[]string{"quiet", "q"}, &quiet, "suppress normal output"},
 	} {
@@ -112,6 +115,11 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	}
 	for _, n := range []string{"verbose", "v"} {
 		flags.BoolVar(&verbose, n, false, "show unchanged paths")
+	}
+	var modeOnly, contentOnly bool
+	if command == "restore" {
+		flags.BoolVar(&modeOnly, "mode", false, "restore only the deployed mode")
+		flags.BoolVar(&contentOnly, "content", false, "restore only the deployed contents")
 	}
 	var list, clear bool
 	if command == "override" {
@@ -152,9 +160,9 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		fmt.Fprintln(diagnostic, "dotsync: read-only reports do not accept conflict modes")
 		return 1
 	}
-	adjust := command == "restore" || command == "forget" || command == "override"
-	if adjust && (modes > 0 || verbose) {
-		fmt.Fprintln(diagnostic, "dotsync: file commands do not accept conflict modes or --verbose")
+	adjust := command == "adopt" || command == "restore" || command == "forget" || command == "override"
+	if adjust && (modes > 0 && !(command == "adopt" && force) || verbose || modeOnly && contentOnly) {
+		fmt.Fprintln(diagnostic, "dotsync: incompatible file command options")
 		return 1
 	}
 	// Only install and a new override require source discovery.
@@ -195,6 +203,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	request := planRequest{command: command, directory: flags.Arg(0), tags: strings.Join(tags, ","), filesystemFold: filesystemFold}
 	if adjust {
 		request.directory = flags.Arg(1)
+		request.modeOnly, request.contentOnly, request.force = modeOnly, contentOnly, force
 		if clear {
 			request.command = "clear"
 		}
@@ -281,7 +290,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 			title = "Preview"
 		}
 		var parts []string
-		for _, action := range []string{"CREATE", "COPY", "REPLACE", "ADOPT", "CONVERT", "UPDATE SOURCE", "DELETE", "RELEASE", "FORGET", "KEEP", "SKIP", "CONFLICT", "OVERRIDE"} {
+		for _, action := range []string{"CREATE", "COPY", "REPLACE", "FAST-FORWARD", "CONVERT", "UPDATE SOURCE", "DELETE", "RELEASE", "FORGET", "KEEP", "SKIP", "CONFLICT", "OVERRIDE"} {
 			if count := counts[action]; count > 0 {
 				parts = append(parts, fmt.Sprintf("%s %d", strings.ToLower(action), count))
 			}
@@ -311,11 +320,12 @@ func failureReport(plan []*node, structured bool, out, diagnostic io.Writer, cod
 }
 
 type planRequest struct {
-	command, directory, tags string
-	effectiveTags            []string
-	overrides                []approval
-	bound                    bool
-	filesystemFold           bool
+	modeOnly, contentOnly, force bool
+	command, directory, tags     string
+	effectiveTags                []string
+	overrides                    []approval
+	bound                        bool
+	filesystemFold               bool
 }
 
 func buildPlan(home string, request *planRequest, fold, dry bool) ([]*node, error) {

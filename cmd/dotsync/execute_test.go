@@ -101,7 +101,7 @@ func TestConflictChoices(t *testing.T) {
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal("writes before all prompts resolved")
 	}
-	f.sync(t, "yes\ny\nn\n", 2, "--interactive")
+	f.sync(t, "yes\nn\n", 2, "--interactive")
 	if got := f.owned(t); got["gone"] != missing || got["a"] != file || got["safe"] != file || contents(t, f.home+"/edited") != "repo" || contents(t, f.home+"/gone") != "local" {
 		t.Fatal(got)
 	}
@@ -215,7 +215,7 @@ func TestLedgerFailure(t *testing.T) {
 	if _, err := os.Stat(f.home + "/later"); !os.IsNotExist(err) {
 		t.Fatal("continued after failure")
 	}
-	preview(t, f.home, f.config, 2)
+	preview(t, f.home, f.config, 0)
 }
 
 func TestCleanupAfterConflict(t *testing.T) {
@@ -454,7 +454,7 @@ func TestNewChildDuringCleanup(t *testing.T) {
 
 func TestStrictDiagnostics(t *testing.T) {
 	f := setup(t)
-	put(t, f.home+"/base", "fixed")
+	put(t, f.home+"/base", "different")
 	put(t, f.src+"/second", "desired")
 	put(t, f.home+"/second", "local")
 	put(t, f.src+"/safe", "new")
@@ -465,7 +465,7 @@ func TestStrictDiagnostics(t *testing.T) {
 	if code := cli(args, input, &out, &diag); code != 2 || input.Len() != 8 || out.Len() != 0 {
 		t.Fatal(code, out.String(), diag.String())
 	}
-	for _, part := range []string{"/base", "/second", "unmanaged file", "ADOPT", "REPLACE", "No changes applied"} {
+	for _, part := range []string{"/base", "/second", "unmanaged file", "REPLACE", "No changes applied"} {
 		if !strings.Contains(diag.String(), part) {
 			t.Fatal(diag.String())
 		}

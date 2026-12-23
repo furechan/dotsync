@@ -27,6 +27,7 @@ dotsync compares each destination with the requested installation and its last o
 | --- | --- |
 | A requested file is missing | `COPY` the file, even if you deleted it locally |
 | The installed file and source still match the record | `KEEP` the file |
+| A regular file matches the desired contents and mode but has a different or missing record | `FAST-FORWARD` the ledger without rewriting the file |
 | Only the source path changed | `KEEP` the file and update its recorded source |
 | Only the source contents or requested permissions changed | `REPLACE` the file |
 | A file is no longer requested and still matches its record | `DELETE` the file |
@@ -36,13 +37,14 @@ dotsync compares each destination with the requested installation and its last o
 | An obsolete owned directory is empty | `DELETE` it |
 | An obsolete owned directory still contains files | `RELEASE` ownership and leave it in place |
 
-## Why an identical file can conflict
+## Fast-forward and conflicts
 
-An existing file with no ownership record always conflicts. So does an owned file changed locally, even if it now matches the source. The preview shows `CONFLICT` and the proposed action.
+When the destination already matches the desired contents and mode, install can record it automatically, even if the ledger has an older version or no record. **An unmanaged file that fast-forwards becomes eligible for deletion during cleanup and uninstall.**
+
+A mode mismatch prevents fast-forwarding. Unmanaged files that differ and local changes that disagree with the desired file still trigger conflicts. The preview shows `CONFLICT` and the proposed action.
 
 | If you approve | What happens |
 | --- | --- |
-| `ADOPT` | Record an identical file without rewriting it. It becomes eligible for future cleanup. |
 | `REPLACE` | Install the requested copy over the existing file or symlink. |
 | `DELETE` | Remove an obsolete file or link at a previously owned path. |
 
@@ -68,7 +70,7 @@ For example, suppose you edited a managed `~/.config/tool/settings` and created 
 
 ## Permission changes
 
-Suppose dotsync installed a file as `0644`. Enabling `readonly` changes the desired mode to `0444`, so dotsync replaces the copy. If you already ran `chmod 0444` locally, the file conflicts because the recorded mode is still `0644`.
+Suppose dotsync installed a file as `0644`. Enabling `readonly` changes the desired mode to `0444`, so dotsync replaces the copy. If you already ran `chmod 0444` locally and the contents match, the file fast-forwards to the new mode.
 
 Read-only copies retain execute bits. A `0755` script becomes `0555`. Source and existing directory permissions stay unchanged.
 

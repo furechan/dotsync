@@ -68,8 +68,12 @@ dotsync writes one file at a time to `<home>/.local/state/dotsync/tmp/pending`. 
 
 Before publishing a copy, dotsync verifies its digest, sets permissions and flushes the file. It renames the staged file over an approved replacement. For a vacant path, it creates a hard link to the staged file and removes the staging name. This prevents overwriting a file that appeared after inspection. The installed copy remains independent of the source.
 
+## Writing back to a source
+
+`adopt` uses the source recorded in the ownership row. It opens the parent directories without following links, stages the new contents beside the existing source with its current mode, and rechecks both files. An atomic exchange requires the source to still exist. Filesystems without exchange support fail the operation. The old file is then removed from the temporary name. No Git or ledger update is performed.
+
 ## Interruption and recovery
 
 Each completed operation survives a later failure. A type conversion commits removal before creation, so an interruption can leave the path missing. The next write run clears a leftover regular file at `tmp/pending`. A preview leaves it untouched.
 
-The filesystem change and SQLite commit are separate. A crash between them can leave an unrecorded file. Matching contents alone cannot prove ownership, so a retry may report an adoption conflict. A replacement overwrites the previous snapshot and a deletion removes its record. There is no version history or automatic rollback.
+The filesystem change and SQLite commit are separate. A crash between them can leave an unrecorded file. A retry fast-forwards the ledger if the regular file matches both desired contents and permissions. A replacement overwrites the previous snapshot and a deletion removes its record. There is no version history or automatic rollback.

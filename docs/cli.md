@@ -12,7 +12,8 @@ dotsync install [options] [directory]
 dotsync status [options]
 dotsync diff [options]
 dotsync uninstall [options]
-dotsync restore [options] path
+dotsync restore [--mode | --content] [options] path
+dotsync adopt [--force] [options] path
 dotsync forget [options] path
 dotsync override [options] path [directory]
 dotsync override --list
@@ -149,15 +150,34 @@ One home can use one checkout at a time. A symlink to the same directory works. 
 
 Each command acts on one file. Absolute paths must be inside the selected home. Relative file paths start at that home. For example, `dotsync restore --home /tmp/demo .zshrc` targets `/tmp/demo/.zshrc`. The optional checkout directory for `override` defaults to the working directory, just like `install`.
 
-Use `-n` for a read-only preview, `--json` for an array of actions or `--quiet` to suppress normal output. These commands do not prompt. They reject conflict modes and `--verbose`.
+Use `-n` for a read-only preview, `--json` for an array of actions or `--quiet` to suppress normal output. These commands do not prompt. They reject `--verbose` and conflict modes except for `adopt --force`.
 
 ### Restore
 
 `dotsync restore ~/.zshrc` **discards local edits** and restores the ledger snapshot and its recorded permission bits, even if the checkout has changed or disappeared. It recreates missing parents. A symlink at the destination is replaced without following it. A linked parent, directory at the file path or missing snapshot prevents restoration.
 
+Use `restore --mode` to restore only the recorded permission bits while keeping local edits. Use `restore --content` to restore only the deployed bytes while keeping local permission bits. These mutually exclusive options require an existing regular file, reject symlinks and leave the ledger unchanged. Mode restoration refuses to change a hard-linked file because chmod would affect all of its names.
+
+### Adopt
+
+```sh
+dotsync diff
+dotsync adopt -n ~/.zshrc
+dotsync adopt ~/.zshrc
+git diff
+dotsync install -n
+dotsync install
+```
+
+**Adopt writes local contents to the source path recorded at the last deployment.** It preserves the current source permission bits. Preview the path first, especially after moving a mapping. The command reads no configuration or tags. It leaves the destination and ledger unchanged. Other destinations sharing this source may receive the change during a later install.
+
+Both files must already exist and be regular files. Links at either file or in the parent path are refused. The current source contents must match the ledger digest. `adopt --force` bypasses only that digest comparison. It cannot create a missing source.
+
+On the next install, `FAST-FORWARD` updates the ledger if the current mapping requests exactly the installed bytes and mode. For example, if a read-only deployment was made writable for editing, adoption preserves that local mode. Review the remaining conflict. Use `restore --mode` if the previously deployed permissions are still correct.
+
 ### Forget
 
-`dotsync forget ~/.zshrc` removes ownership and the snapshot, even if the destination is already missing. It leaves the filesystem copy untouched. If the configuration still requests the file, a later install recreates a missing copy or reports an existing copy as unmanaged. Remove the mapping or exclude the file to stop deploying it permanently. Forgetting a path leaves the checkout binding intact.
+`dotsync forget ~/.zshrc` removes ownership and the snapshot, even if the destination is already missing. It leaves the filesystem copy untouched. If the configuration still requests the file, a later install recreates a missing copy or fast-forwards a matching copy. A differing copy triggers an unmanaged-file conflict. Remove the mapping or exclude the file to stop deploying it permanently. Forgetting a path leaves the checkout binding intact.
 
 ### Override
 
@@ -169,11 +189,11 @@ dotsync install -n ~/dotfiles
 dotsync install ~/dotfiles
 ```
 
-Review the proposed action first. `override` computes the current install plan and records permission for one conflicting `ADOPT`, `REPLACE` or `DELETE`. **An override can authorize deletion.** It never deploys the file itself. Use the same checkout and tags for override and install. Unmanaged files are eligible even before the first install. Blocking conflicts cannot be overridden.
+Review the proposed action first. `override` computes the current install plan and records permission for one conflicting `REPLACE` or `DELETE`. **An override can authorize deletion.** It never deploys the file itself. Use the same checkout and tags for override and install. Unmanaged files are eligible even before the first install. Blocking conflicts cannot be overridden.
 
 The approval matches the checkout, selected tags, path, action, ownership, desired source and observed destination. A changed file, mode or symlink target invalidates the match. Preview again before issuing a new override. An install preview labels matches `OVERRIDE` and keeps the original conflict reason. A matching override alone does not cause `install -n` to exit 2.
 
-`dotsync override --list` shows stored approvals without consulting the checkout. Use `dotsync install -n` to check which still match. Revoke one with `dotsync override --clear ~/.zshrc`. Restoring or forgetting a file also clears its override.
+`dotsync override --list` shows stored approvals without consulting the checkout. Use `dotsync install -n` to check which still match. Revoke one with `dotsync override --clear ~/.zshrc`. A full restore or forget also clears the override. Partial restores leave stored overrides untouched.
 
 Previews and aborted plans preserve approvals. Each successfully committed file consumes its override even if a later operation fails. A completed install clears leftover stale approvals. Uninstall never applies overrides and clears them on completion.
 
@@ -185,7 +205,7 @@ All modes stop on blocking conflicts. An execution error can occur after some ch
 
 Interactive mode collects answers before writing. Answer `y` to approve or press Enter to skip. End of input cancels the run.
 
-Skipping an update preserves the previous ownership record and snapshot. Skipping adoption leaves the file unmanaged. Skipping deletion releases ownership. With `--force`, dotsync can adopt an identical file, replace a differing one or delete an obsolete one. [Some conflicts block every mode](behavior.md#what-stops-a-sync).
+Skipping an update preserves the previous ownership record and snapshot. Skipping an unmanaged file leaves it unmanaged. Skipping deletion releases ownership. With `--force`, dotsync can replace a differing one or delete an obsolete one. [Some conflicts block every mode](behavior.md#what-stops-a-sync).
 
 ## JSON output
 

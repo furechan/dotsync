@@ -2,7 +2,7 @@
 CREATE TABLE overrides (
     path TEXT PRIMARY KEY NOT NULL,
     source_root TEXT NOT NULL,
-    action TEXT NOT NULL CHECK(action IN ('ADOPT','REPLACE','DELETE')),
+    action TEXT NOT NULL CHECK(action IN ('REPLACE','DELETE')),
     fingerprint TEXT NOT NULL
 );
 -- Consume authorization in the same commit as the ownership change.

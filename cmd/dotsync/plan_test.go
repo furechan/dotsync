@@ -93,7 +93,7 @@ func TestPreview(t *testing.T) {
 	preview(t, home, config, 1, "-t", "unknown")
 	put(t, home+"/.gitconfig", "one")
 	check(t, os.Chmod(home+"/.gitconfig", 0444))
-	if n := preview(t, home, config, 2)[0]; n.Action != "ADOPT" || n.Conflict == "" {
+	if n := preview(t, home, config, 0)[0]; n.Action != "FAST-FORWARD" || n.Conflict != "" {
 		t.Fatal(n)
 	}
 	check(t, os.Symlink(root, home+"/a"))
@@ -194,7 +194,7 @@ func TestInstalledFile(t *testing.T) {
 		t.Fatal(n)
 	}
 	check(t, os.Chmod(home+"/item", 0444))
-	if n := preview(t, home, config, 2)[0]; n.Conflict == "" {
+	if n := preview(t, home, config, 0)[0]; n.Action != "FAST-FORWARD" || n.Conflict != "" {
 		t.Fatal(n)
 	}
 	check(t, os.Remove(home+"/item"))

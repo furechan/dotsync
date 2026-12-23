@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `adopt` to copy local contents to the existing source recorded in the ledger. It preserves source permissions and leaves the ledger untouched. No checkout configuration or tags are loaded.
+- **Ownership change.** Install now automatically records matching files as `FAST-FORWARD`, including previously unmanaged files. Both contents and desired permissions must match. These files become eligible for cleanup and uninstall.
+- Add `restore --mode` and `restore --content` to restore one part of a deployed file while preserving the other.
+
 - Add `restore`, `forget` and one-shot `override` for individual files. Preview each with `-n`. Use `override --list` and `override --clear <path>` to inspect and revoke pending overrides.
 - Upgrade existing ledgers to schema 3 on the next write. Older dotsync releases cannot read the upgraded ledger. Read-only previews do not migrate it.
 

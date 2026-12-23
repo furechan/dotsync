@@ -17,6 +17,7 @@ type approval struct {
 	Path        string `json:"path"`
 	Action      string `json:"action"`
 	Root        string `json:"source_root,omitempty"`
+	Source      string `json:"source,omitempty"`
 	Fingerprint string `json:"-"`
 }
 
@@ -25,7 +26,7 @@ func linkDigest(target string) string { return fmt.Sprintf("sha256:%x", sha256.S
 func (n *node) unresolved() bool { return n.Conflict != "" && !n.Override }
 
 func (n *node) overridable() bool {
-	return n.Conflict != "" && (n.Action == "ADOPT" || n.Action == "REPLACE" || n.Action == "DELETE")
+	return n.Conflict != "" && (n.Action == "REPLACE" || n.Action == "DELETE")
 }
 
 // Tie the approval to the entire reviewed operation, including modes,
@@ -35,7 +36,7 @@ func review(n *node, r *planRequest) approval {
 		Desired, Owned, Actual object
 		Tags                   []string
 	}{n.Desired, n.Owned, n.Actual, r.effectiveTags})
-	return approval{n.Path, n.Action, r.directory, fmt.Sprintf("%x", sha256.Sum256(data))}
+	return approval{Path: n.Path, Action: n.Action, Root: r.directory, Fingerprint: fmt.Sprintf("%x", sha256.Sum256(data))}
 }
 
 func readOverrides(db *sql.DB) ([]approval, error) {
@@ -85,7 +86,11 @@ func writeAdjustments(out io.Writer, items []approval, structured, preview bool)
 		if a.Root != "" {
 			prefix += "OVERRIDE  "
 		}
-		fmt.Fprintf(out, "%s%-9s %s\n", prefix, a.Action, a.Path)
+		dest := a.Path
+		if a.Source != "" {
+			dest += " → " + a.Source
+		}
+		fmt.Fprintf(out, "%s%-9s %s\n", prefix, a.Action, dest)
 	}
 	return nil
 }
@@ -158,13 +163,31 @@ func adjustPath(home *os.File, r planRequest, path string, fold, dry bool) ([]ap
 			return nil, fmt.Errorf("not a managed file: %s", path)
 		}
 		path = n.recordPath
+		if r.command == "adopt" {
+			if err := adopt(home, n, r.force, dry); err != nil {
+				return nil, err
+			}
+			return []approval{{Path: path, Action: "ADOPT", Source: n.Owned.Source}}, nil
+		}
+		if r.modeOnly {
+			if err := t.checkSources(r.filesystemFold); err != nil {
+				return nil, err
+			}
+			if err := restoreMode(home, n, dry); err != nil {
+				return nil, err
+			}
+			return []approval{{Path: path, Action: "RESTORE-MODE"}}, nil
+		}
 		if r.command == "restore" {
 			var err error
-			plan, err = t.restorePlan(n, r.filesystemFold)
+			plan, err = t.restorePlan(n, r.filesystemFold, r.contentOnly)
 			if err != nil {
 				return nil, err
 			}
 		}
+	}
+	if r.contentOnly {
+		action = "RESTORE-CONTENT"
 	}
 	if !dry {
 		if err := applyAdjustment(home, path, action, plan); err != nil {
@@ -175,15 +198,19 @@ func adjustPath(home *os.File, r planRequest, path string, fold, dry bool) ([]ap
 }
 
 func applyAdjustment(home *os.File, path, action string, plan []*node) error {
-	db, err := openWriter(home.Name())
-	if err != nil {
-		return err
+	var db *sql.DB
+	var err error
+	if action != "RESTORE-CONTENT" {
+		db, err = openWriter(home.Name())
+		if err != nil {
+			return err
+		}
+		defer db.Close()
 	}
-	defer db.Close()
 	switch action {
 	case "FORGET":
 		_, err = db.Exec("DELETE FROM objects WHERE path=?", path)
-	case "RESTORE":
+	case "RESTORE", "RESTORE-CONTENT":
 		staging, e := openStaging(home)
 		if e != nil {
 			return e
@@ -194,6 +221,9 @@ func applyAdjustment(home *os.File, path, action string, plan []*node) error {
 				return fmt.Errorf("%s: %w", n.Path, e)
 			}
 		}
+		if action == "RESTORE-CONTENT" {
+			return nil
+		}
 		fallthrough
 	case "CLEAR":
 		_, err = db.Exec("DELETE FROM overrides WHERE path=?", path)
@@ -203,7 +233,7 @@ func applyAdjustment(home *os.File, path, action string, plan []*node) error {
 
 // Plan just the requested file and its parents. No other ledger entry
 // should become obsolete because it is absent from this operation.
-func (t *tree) restorePlan(n *node, filesystemFold bool) ([]*node, error) {
+func (t *tree) restorePlan(n *node, filesystemFold, contentOnly bool) ([]*node, error) {
 	if !n.hasSnapshot {
 		return nil, fmt.Errorf("no deployed snapshot for %s", n.Path)
 	}
@@ -234,6 +264,15 @@ func (t *tree) restorePlan(n *node, filesystemFold bool) ([]*node, error) {
 	for _, item := range plan {
 		if item.Conflict != "" && (item != target || item.Action != "REPLACE") {
 			return nil, fmt.Errorf("%s: %s", item.Path, item.Conflict)
+		}
+	}
+	if contentOnly {
+		if target.Actual.Kind != file {
+			return nil, fmt.Errorf("%s: --content requires an existing regular file", n.Path)
+		}
+		target.Desired.Mode = target.Actual.Mode
+		if target.Actual.Digest == target.Owned.Digest {
+			target.Action = "KEEP"
 		}
 	}
 	return plan, nil

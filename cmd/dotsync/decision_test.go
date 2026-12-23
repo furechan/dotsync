@@ -11,9 +11,9 @@ func TestMatrix(t *testing.T) {
 		{missing, missing, [5]string{"IGNORE", "IGNORE", "IGNORE", "IGNORE", "IGNORE"}},
 		{missing, file, [5]string{"FORGET", "DELETE", "!", "!", "!"}},
 		{missing, dir, [5]string{"FORGET", "!", "DELETE", "!", "!"}},
-		{file, missing, [5]string{"COPY", "!", "!", "!", "!"}},
+		{file, missing, [5]string{"COPY", "FAST-FORWARD", "!", "!", "!"}},
 		{file, file, [5]string{"COPY", "KEEP", "!", "!", "!"}},
-		{file, dir, [5]string{"COPY", "!", "CONVERT", "!", "!"}},
+		{file, dir, [5]string{"COPY", "FAST-FORWARD", "CONVERT", "!", "!"}},
 		{dir, missing, [5]string{"CREATE", "!", "KEEP", "BLOCK", "!"}},
 		{dir, file, [5]string{"CREATE", "CONVERT", "!", "BLOCK", "!"}},
 		{dir, dir, [5]string{"CREATE", "!", "KEEP", "BLOCK", "!"}},
@@ -44,7 +44,10 @@ func TestFileComparison(t *testing.T) {
 		if d := decide(changed, base, base, false); d.Action != "REPLACE" || d.Conflict != "" {
 			t.Error(d)
 		}
-		for _, want := range []object{base, changed, {}, {Kind: dir}} {
+		if d := decide(changed, base, changed, false); d.Action != "FAST-FORWARD" || d.Conflict != "" {
+			t.Error(d)
+		}
+		for _, want := range []object{base, {}, {Kind: dir}} {
 			if d := decide(want, base, changed, false); d.Conflict == "" {
 				t.Errorf("missed local change %+v", changed)
 			}

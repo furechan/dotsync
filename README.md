@@ -98,9 +98,21 @@ dotsync install -n
 dotsync install
 ```
 
-An override can authorize adoption, replacement or deletion. It takes effect only if the reviewed conflict still matches. Other conflicts still stop a strict install.
+An override can authorize replacement or deletion. It takes effect only if the reviewed conflict still matches. Other conflicts still stop a strict install.
 
-Two [file commands](docs/cli.md#file-commands) work without a checkout. `dotsync restore ~/.zshenv` discards local edits and restores the last deployed copy. `dotsync forget ~/.zshenv` removes ownership and the snapshot while leaving the file untouched.
+Other [file commands](docs/cli.md#file-commands) use the ledger without reading configuration or tags.
+
+| Command | Effect |
+| --- | --- |
+| `dotsync restore ~/.zshenv` | Discard local edits and restore deployed contents and permissions |
+| `dotsync restore --mode ~/.zshenv` | Restore deployed permissions and keep local contents |
+| `dotsync restore --content ~/.zshenv` | Restore deployed contents and keep local permissions |
+| `dotsync adopt ~/.zshenv` | Copy local contents back to the recorded source, preserving source permissions |
+| `dotsync forget ~/.zshenv` | Remove ownership and the snapshot while leaving the file untouched |
+
+**Only `adopt` writes to the source.** Preview the recorded path with `dotsync adopt -n ~/.zshenv`. Review the change in Git and run `dotsync install` to update the ledger.
+
+When a regular file already matches both desired contents and permissions, install reports `FAST-FORWARD` and records it without rewriting it. This includes unmanaged files, which then become eligible for cleanup and uninstall.
 
 ## Try it in a disposable home
 
