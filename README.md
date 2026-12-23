@@ -77,6 +77,8 @@ dotsync --home "$demo" --tags mac,sops --dry-run --verbose dotsync.json
 
 ## Remove managed files
 
+The `--uninstall` flag is available in the development build. The v0.1.0 release predates it. Check `dotsync --help` before using the example.
+
 Preview removal in the same disposable home, then apply it.
 
 ```sh

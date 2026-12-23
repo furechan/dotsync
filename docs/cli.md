@@ -39,6 +39,8 @@ The three conflict modes are mutually exclusive. `--quiet` is incompatible with 
 
 ## Uninstall
 
+Check `dotsync --help` for this flag. It is available in the development build and absent from v0.1.0.
+
 ```sh
 dotsync --uninstall --dry-run
 dotsync --uninstall
@@ -103,10 +105,10 @@ On exit code `0` or `2`, stdout contains a JSON array including parents and unch
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Clean preview or completed sync without skips |
+| `0` | Clean preview or completed sync or uninstall without skips |
 | `1` | Error or canceled prompt |
-| `2` | Conflicts in a preview or skipped files during a sync |
+| `2` | Conflicts in a preview or skipped files during a sync or uninstall |
 
 ## Recovery
 
-Destinations must share a filesystem with `<home>/.local/state/dotsync/tmp/`. After an error, preview again with the same home and tags. Completed operations remain in effect. There is no automatic rollback. See [interruption and recovery](design.md#interruption-and-recovery) for ledger and staging details.
+Destinations must share a filesystem with `<home>/.local/state/dotsync/tmp/`. After an error, repeat the same command with `--dry-run`. Keep the same home and, for syncs, the same tags. Completed operations remain in effect. There is no automatic rollback. See [interruption and recovery](design.md#interruption-and-recovery) for ledger and staging details.

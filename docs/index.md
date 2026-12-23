@@ -42,6 +42,16 @@ dotsync --tags mac dotsync.json
 
 [See the complete example](https://github.com/furechan/dotsync#example-dotfiles-checkout) · [Read the CLI reference](cli.md)
 
+## Preview removal
+
+The development build adds [`--uninstall`](cli.md#uninstall). Check `dotsync --help` for the flag. Version 0.1.0 predates it.
+
+```sh
+dotsync --uninstall --dry-run
+```
+
+This previews cleanup across all tags in your home. If you installed with `--home DIR`, supply the same directory here. See [how removal handles local edits](behavior.md#uninstalling-managed-files) before applying the plan.
+
 ## Pin a release
 
 For a bootstrap script, pass the desired binary version to the installer.

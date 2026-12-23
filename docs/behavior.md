@@ -42,6 +42,12 @@ Suppose you installed with `--tags mac,sops` and now run with only `--tags mac`.
 
 Removing a source file, changing its destination or replacing it with a source symlink has the same effect on the old path. A missing source directory stops the run. An empty source directory is valid and can trigger cleanup.
 
+## Uninstalling managed files
+
+[`dotsync --uninstall`](cli.md#uninstall) treats every owned path in the selected home as obsolete. The ledger determines what dotsync can remove, even if the original checkout is gone.
+
+For example, suppose you edited a managed `~/.config/tool/settings` and created an unrelated `~/.config/tool/notes`. With `--lazy`, dotsync keeps both files, releases ownership of `settings` and leaves the directory in place. The command exits with status `2` because it skipped an edited file. A later uninstall, even with `--force`, leaves that released file alone.
+
 ## Permission changes
 
 Suppose dotsync installed a file as `0644`. Enabling `readonly` changes the desired mode to `0444`, so dotsync replaces the copy. If you already ran `chmod 0444` locally, the file conflicts because the recorded mode is still `0644`.
