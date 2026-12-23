@@ -46,7 +46,7 @@ The [SQLite schema](https://github.com/furechan/dotsync/blob/main/cmd/dotsync/le
 
 An advisory lock on the home covers planning through execution. Writers take an exclusive lock. Previews take a shared lock and refuse databases with journal or WAL sidecars. A normal sync allows SQLite recovery. A missing database means no ownership. An unreadable or unsupported database stops planning.
 
-**Version compatibility.** v0.1.0 uses `state.db`. The development build reads that file in place during previews and renames it to `ledger.db` when opening the writer. It stops if both exist. Avoid running v0.1.0 on a migrated home because it cannot see the renamed ledger.
+**Version compatibility.** v0.1.0 uses `state.db`. Version 0.2.0 reads that file in place during previews and renames it to `ledger.db` when opening the writer. It stops if both exist. Avoid running v0.1.0 on a migrated home because it cannot see the renamed ledger.
 
 ## Parent directory checks
 

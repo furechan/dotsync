@@ -44,7 +44,7 @@ dotsync --tags mac dotsync.json
 
 ## Preview removal
 
-The development build adds [`--uninstall`](cli.md#uninstall). Check `dotsync --help` for the flag. Version 0.1.0 predates it.
+Use [`--uninstall`](cli.md#uninstall) with dotsync v0.2.0 or later.
 
 ```sh
 dotsync --uninstall --dry-run
@@ -57,12 +57,12 @@ This previews cleanup across all tags in your home. If you installed with `--hom
 For a bootstrap script, pass the desired binary version to the installer.
 
 ```sh
-curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.1.0
+curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.2.0
 ```
 
 To pin the installer too, use the script from the same release.
 
 ```sh
-curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.1.0/install-release.sh
-sh install-release.sh v0.1.0
+curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.2.0/docs/install.sh
+sh install-release.sh v0.2.0
 ```

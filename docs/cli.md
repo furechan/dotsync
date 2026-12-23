@@ -39,7 +39,7 @@ The three conflict modes are mutually exclusive. `--quiet` is incompatible with 
 
 ## Uninstall
 
-Check `dotsync --help` for this flag. It is available in the development build and absent from v0.1.0.
+Available in v0.2.0 and later.
 
 ```sh
 dotsync --uninstall --dry-run

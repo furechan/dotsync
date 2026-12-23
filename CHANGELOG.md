@@ -1,11 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.2.0
 
 - Add `dotsync --uninstall` to remove files managed in the selected home without the original configuration or sources. Preview with `--dry-run` and use the usual conflict modes.
-
 - Publish the documentation and installer at [furechan.github.io/dotsync](https://furechan.github.io/dotsync/).
-- Rename the SQLite ownership database to `ledger.db`. Dry runs still read `state.db`, and the next sync migrates it without changing the schema.
+- Rename the SQLite ownership database to `ledger.db`. Dry runs still read `state.db`, and the next sync migrates it without changing the schema. After migration, avoid v0.1.0 because it cannot see the renamed ledger.
 
 ## v0.1.0
 
