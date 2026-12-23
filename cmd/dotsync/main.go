@@ -37,7 +37,8 @@ const help = `Usage: dotsync install [options] [directory]
 
 Install and diff --source take a directory (default: .) and tags.
 Each home is bound to one checkout.
-Use either --tags or tags_file. Dropping a tag can remove files.
+Use either --tags (commas) or tags_file (whitespace, no comments).
+Dropping a tag can remove files.
 Place options before paths. Relative paths start in the working directory.
 File commands must target a path inside the selected home.
 

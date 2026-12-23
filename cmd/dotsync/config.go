@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -55,14 +56,9 @@ func (t *tree) discover(path string, request *planRequest) error {
 		if err != nil {
 			return fmt.Errorf("tags_file: %w", err)
 		}
-		for i, line := range strings.Split(string(data), "\n") {
-			tag, _, _ := strings.Cut(line, "#")
-			tag = strings.TrimSpace(tag)
-			if tag == "" {
-				continue
-			}
-			if strings.ContainsAny(tag, ", \t") {
-				return fmt.Errorf("%s:%d: expected one tag per line", name, i+1)
+		for _, tag := range strings.Fields(string(data)) {
+			if strings.Contains(tag, "#") {
+				return fmt.Errorf("%s: comments are unsupported, remove # and any comment text", name)
 			}
 			selected[tag] = false
 		}
@@ -82,7 +78,7 @@ func (t *tree) discover(path string, request *planRequest) error {
 		}
 		active := len(m.Tags) == 0
 		for _, tag := range m.Tags {
-			if strings.TrimSpace(tag) == "" || strings.ContainsAny(tag, ",# \t\r\n") {
+			if tag == "" || strings.ContainsAny(tag, ",#") || strings.ContainsFunc(tag, unicode.IsSpace) {
 				return fmt.Errorf("invalid mapping tag %q", tag)
 			}
 			if _, ok := selected[tag]; ok {

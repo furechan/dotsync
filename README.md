@@ -55,11 +55,11 @@ mappings = [
 ]
 ```
 
-Create `dotsync.tags` alongside it, with one tag per line. Choose either `tags_file` or `--tags` for the installation. For a shared checkout, add `dotsync.tags` to `.gitignore`. The example below assumes a Mac. Remove the `tags_file` setting if you prefer to pass all tags on the command line.
+Create `dotsync.tags` alongside `dotsync.toml` and add it to `.gitignore` for a shared checkout. Separate tags with whitespace and omit comments. This Mac example writes one tag per line. To use `--tags` instead, remove the `tags_file` setting.
 
 ```sh
 cd ~/dotfiles
-printf 'mac\nsops\n' > dotsync.tags
+printf '%s\n' mac sops > dotsync.tags
 ```
 
 Each source directory mirrors the layout under `$HOME`. For example, `shared/git/.config/git/config` becomes `~/.config/git/config`. The SOPS mapping uses `dest` to put `config.yaml` in `~/.config/sops/`.

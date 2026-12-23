@@ -30,7 +30,7 @@ mappings = [
 ]
 ```
 
-For a per-machine selection, add `tags_file = "dotsync.tags"` above `mappings` and create the file with one tag per line. Omit `--tags mac` from the commands below when using `tags_file`. See [configuration](cli.md#configuration).
+For a per-machine selection, add `tags_file = "dotsync.tags"` above `mappings` and create a whitespace-separated tag file without comments. For example, `printf '%s\n' mac > dotsync.tags` selects the Mac mappings. Omit `--tags mac` from the commands below when using `tags_file`. See [configuration](cli.md#configuration).
 
 | Source in your checkout | Destination | When |
 | --- | --- | --- |

@@ -116,12 +116,15 @@ mappings = [
 If declared, `tags_file` must be readable. Relative paths start at the configuration directory. Absolute paths work too. Omitting the setting disables file loading even when a file named `dotsync.tags` is present. Keep machine-specific files out of Git.
 
 ```text
-# dotsync.tags on a Mac
 mac
 sops
 ```
 
-Use one tag per line. Blank lines and text following `#` are ignored. An empty file selects no extra tags. **Use either `tags_file` or `--tags`.** Declaring `tags_file` makes any `--tags` or `-t` argument an error, even with an empty file. Without `tags_file`, repeated CLI tag lists combine. The ledger records the effective selection for diagnostics. Each install computes it afresh. Removing a tag can delete managed files.
+Separate tags with whitespace. Writing `mac sops` on one line selects the same tags as the example above. Spaces, tabs and newlines can be mixed. Duplicate tags are ignored. Empty and whitespace-only files select no extra tags. Unknown tags are errors.
+
+There is no quoting or comment syntax. Remove any `#` comments from older files before upgrading. Commas separate tags only on the command line.
+
+**Use either `tags_file` or `--tags`.** Declaring `tags_file` makes any `--tags` or `-t` argument an error, even with an empty file. Without `tags_file`, repeated CLI tag lists combine. The ledger records the effective selection for diagnostics. Each install computes it afresh. Removing a tag can delete managed files.
 
 ### Exclusions
 

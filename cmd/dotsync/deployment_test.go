@@ -37,7 +37,7 @@ func TestTagsFile(t *testing.T) {
 ]`
 	put(t, f.config, "tags_file = 'local.tags'\n"+mappings)
 	f.sync(t, "", 1, "--force")
-	put(t, tags, " # host\n\nmac # Mac\r\nmac\ntools\n")
+	put(t, tags, "  mac tools\r\n\nmac\ttools\u00a0mac\n")
 	f.sync(t, "", 0)
 	canonical, err := filepath.EvalSymlinks(root)
 	check(t, err)
@@ -48,6 +48,17 @@ func TestTagsFile(t *testing.T) {
 		t.Fatal("missing mapped file")
 	}
 	before := snapshot(t, f.home)
+	for _, selection := range []string{"mac tools", "mac\ntools\n", "mac\ttools", " \t\n"} {
+		put(t, tags, selection)
+		f.sync(t, "", 0, "--dry-run")
+	}
+	put(t, tags, "mac tools")
+	f.sourceDiff(t, 0)
+	put(t, tags, "mac # tools")
+	if _, diag := f.sourceDiff(t, 1); !strings.Contains(diag, "comments") {
+		t.Fatal(diag)
+	}
+	put(t, tags, "mac tools")
 	f.sync(t, "", 1, "--tags", "mac,tools")
 	f.sync(t, "", 1, "--dry-run", "-t", "mac")
 	f.sourceDiff(t, 1, "--tags=tools")
@@ -55,7 +66,7 @@ func TestTagsFile(t *testing.T) {
 	f.sync(t, "", 1, "--force", "-t", "mac")
 	check(t, os.Remove(tags))
 	f.sync(t, "", 1, "--force")
-	for _, invalid := range []string{"unknown", "mac,tools", "mac tools"} {
+	for _, invalid := range []string{"unknown", "mac,tools", "# host\nmac", "mac # tools", "mac#tools", `"mac"`} {
 		put(t, tags, invalid)
 		f.sync(t, "", 1)
 	}
