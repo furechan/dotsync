@@ -29,9 +29,10 @@ type node struct {
 }
 
 type tree struct {
-	home  string
-	fold  bool
-	nodes map[string]*node
+	home      string
+	fold      bool
+	nodes     map[string]*node
+	protected []string
 }
 
 func (t *tree) key(path string) string {
@@ -216,6 +217,40 @@ func (t *tree) inspectNodes() ([]*node, error) {
 		}
 	}
 	return nodes, nil
+}
+
+// Compare canonical roots without following destination links. Parent
+// symlinks below home are rejected separately during inspection.
+func (t tree) checkSources(filesystemFold bool) error {
+	// A case-sensitive planning override cannot disable filesystem protections.
+	t.fold = t.fold || filesystemFold
+	if len(t.protected) == 0 {
+		return nil
+	}
+	home, err := filepath.EvalSymlinks(t.home)
+	if err != nil {
+		return err
+	}
+	for _, source := range t.protected {
+		root := t.key(source)
+		inside := func(path string) bool {
+			k := t.key(path)
+			return k == root || strings.HasPrefix(k, root+"/") || root == "/"
+		}
+		if inside(filepath.Join(home, stateDir)) {
+			return fmt.Errorf("ledger overlaps source directory %s", source)
+		}
+		for _, n := range t.nodes {
+			rel, err := filepath.Rel(t.home, n.Path)
+			if err != nil {
+				return err
+			}
+			if inside(filepath.Join(home, rel)) {
+				return fmt.Errorf("destination %s overlaps source directory %s", n.Path, source)
+			}
+		}
+	}
+	return nil
 }
 
 func (t *tree) plan() ([]*node, error) {

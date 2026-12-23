@@ -20,6 +20,7 @@ type mapping struct {
 }
 
 type config struct {
+	Exclude  []string  `toml:"exclude"`
 	TagsFile *string   `toml:"tags_file"`
 	Mappings []mapping `toml:"mappings"`
 }
@@ -32,6 +33,11 @@ func (t *tree) discover(path string, request *planRequest) error {
 	var cfg config
 	if err = toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&cfg); err != nil {
 		return err
+	}
+	for _, pattern := range cfg.Exclude {
+		if _, err := filepath.Match(pattern, ""); err != nil || pattern == "" || filepath.IsAbs(pattern) {
+			return fmt.Errorf("invalid exclude pattern %q", pattern)
+		}
 	}
 	selected := map[string]bool{}
 	if cfg.TagsFile != nil {
@@ -94,7 +100,14 @@ func (t *tree) discover(path string, request *planRequest) error {
 		if !filepath.IsAbs(m.Dest) {
 			m.Dest = filepath.Join(t.home, m.Dest)
 		}
-		if err = t.walk(m); err != nil {
+		source, err := filepath.EvalSymlinks(m.Src)
+		if err != nil {
+			return err
+		}
+		if rel, err := filepath.Rel(request.directory, source); err != nil || !filepath.IsLocal(rel) {
+			t.protected = append(t.protected, source)
+		}
+		if err = t.walk(m, cfg.Exclude); err != nil {
 			return err
 		}
 	}
@@ -112,10 +125,28 @@ func (t *tree) discover(path string, request *planRequest) error {
 	return nil
 }
 
-func (t *tree) walk(m mapping) error {
+func (t *tree) walk(m mapping, exclude []string) error {
 	return filepath.WalkDir(m.Src, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		rel, err := filepath.Rel(m.Src, path)
+		if err != nil {
+			return err
+		}
+		if path != m.Src {
+			for _, pattern := range exclude {
+				candidate := e.Name()
+				if strings.Contains(pattern, "/") {
+					candidate = rel
+				}
+				if match, _ := filepath.Match(pattern, candidate); match {
+					if e.IsDir() {
+						return filepath.SkipDir
+					}
+					return nil
+				}
+			}
 		}
 		if e.IsDir() {
 			// The mapping itself requires its destination even without files.
@@ -142,10 +173,6 @@ func (t *tree) walk(m mapping) error {
 		obj.Source = path
 		if m.Readonly {
 			obj.Mode &^= 0222
-		}
-		rel, err := filepath.Rel(m.Src, path)
-		if err != nil {
-			return err
 		}
 		return t.add(filepath.Join(m.Dest, rel), obj, true)
 	})

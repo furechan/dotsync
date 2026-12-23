@@ -230,6 +230,11 @@ func stage(fd int, want object, data []byte) error {
 }
 
 func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
+	// Only a skipped deletion relinquishes ownership. A skipped update
+	// keeps the last deployed bytes and metadata as the comparison baseline.
+	if n.Result == "skipped" && n.Desired.Kind != missing {
+		return nil
+	}
 	if n.Result == "skipped" || n.Action == "FORGET" || n.Action == "RELEASE" {
 		if n.Owned.Kind == missing {
 			return nil

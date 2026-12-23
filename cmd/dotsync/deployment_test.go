@@ -152,3 +152,87 @@ func TestSnapshotMigration(t *testing.T) {
 		t.Fatal("snapshot leaked into status")
 	}
 }
+
+func TestProtectCheckout(t *testing.T) {
+	home := t.TempDir()
+	root := home + "/dotfiles"
+	f := fixture{home, root + "/src", root + "/dotsync.toml"}
+	put(t, f.src+"/base", "original")
+	alias := t.TempDir() + "/alias"
+	check(t, os.Symlink(root, alias))
+	for _, dest := range []string{"dotfiles/src", "dotfiles/new", "dotfiles"} {
+		put(t, f.config, fmt.Sprintf("mappings=[{src='src',dest='%s'}]", dest))
+		before := snapshot(t, home)
+		f.sync(t, "", 1, "--force")
+		f.invoke(t, "", 1, "install", "--diff", alias)
+		if !reflect.DeepEqual(before, snapshot(t, home)) {
+			t.Fatal("modified checkout", dest)
+		}
+	}
+	put(t, f.config, "mappings=[{src='src',dest='dotfiles-backup'}]")
+	f.sync(t, "", 0)
+	// Simulate an older version owning a checkout path.
+	db, err := sql.Open("sqlite", filepath.Join(home, stateDir, ledgerName))
+	check(t, err)
+	_, err = db.Exec("UPDATE objects SET path=? WHERE path=?", f.src+"/base", home+"/dotfiles-backup/base")
+	check(t, err)
+	check(t, db.Close())
+	f.invoke(t, "", 1, "uninstall", "--force")
+	f.sync(t, "", 1, "--force")
+	if contents(t, f.src+"/base") != "original" {
+		t.Fatal("removed source")
+	}
+}
+
+func TestSkipKeepsDeployedSnapshot(t *testing.T) {
+	f := setup(t)
+	put(t, f.src+"/base", "prior\n")
+	f.sync(t, "", 0)
+	put(t, f.home+"/base", "local\n")
+	put(t, f.src+"/base", "desired\n")
+	put(t, f.home+"/other", "unmanaged")
+	put(t, f.src+"/other", "new")
+	f.sync(t, "", 2, "--lazy")
+	f.sync(t, "n\nn\n", 2)
+	if got := f.owned(t); got["base"] != file || got["other"] != missing {
+		t.Fatal(got)
+	}
+	f.invoke(t, "", 2, "status")
+	if got := f.invoke(t, "", 2, "diff"); !strings.Contains(got, "-prior\n+local") || strings.Contains(got, "desired") {
+		t.Fatal(got)
+	}
+	f.sync(t, "", 0, "--force")
+	f.invoke(t, "", 0, "diff")
+}
+
+func TestExclude(t *testing.T) {
+	f := setup(t)
+	f.sync(t, "", 0)
+	for _, name := range []string{"nested/.DS_Store", "nested/x.zwc", "nested/cache/secret", "tmp/one", "nested/tmp/one"} {
+		put(t, f.src+"/"+name, "data")
+	}
+	for _, pattern := range []string{"[", "", "/absolute"} {
+		put(t, f.config, fmt.Sprintf("exclude=[%q]\nmappings=[{src='src'}]", pattern))
+		f.sync(t, "", 1, "--force")
+	}
+	put(t, f.config, `exclude=[".DS_Store","*.zwc","cache","tmp/*","base"]
+mappings=[{src="src"}]`)
+	f.sync(t, "", 0)
+	if got := f.owned(t); !reflect.DeepEqual(got, map[string]kind{"nested": dir, "nested/tmp": dir, "nested/tmp/one": file}) {
+		t.Fatal(got)
+	}
+	if _, err := os.Stat(f.home + "/base"); !os.IsNotExist(err) {
+		t.Fatal("obsolete file remains", err)
+	}
+}
+
+func TestCheckoutCaseAlias(t *testing.T) {
+	home := t.TempDir()
+	root := home + "/dotfiles"
+	put(t, root+"/src/base", "original")
+	put(t, root+"/dotsync.toml", `mappings=[{src="src", dest="DOTFILES/src"}]`)
+	request := planRequest{command: "install", directory: root, filesystemFold: true}
+	if _, err := buildPlan(home, &request, false, true); err == nil || !strings.Contains(err.Error(), "overlaps source") {
+		t.Fatal(err)
+	}
+}

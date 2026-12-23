@@ -106,8 +106,8 @@ func TestConflictChoices(t *testing.T) {
 	}
 	put(t, f.home+"/edited", "changed")
 	f.sync(t, "", 2, "--lazy")
-	if f.owned(t)["edited"] != missing || contents(t, f.home+"/edited") != "changed" {
-		t.Fatal("skip did not release")
+	if f.owned(t)["edited"] != file || contents(t, f.home+"/edited") != "changed" {
+		t.Fatal("skip lost ownership or local contents")
 	}
 	f.sync(t, "", 0, "--force")
 	if f.owned(t)["edited"] != file || contents(t, f.home+"/edited") != "repo" {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reject destinations inside the checkout or an active source directory even with `--force`. Protect the recorded checkout during uninstall.
+- Keep the last deployed snapshot when skipping an update so `status` and `diff` still show local edits. Skipped deletions still release ownership.
+- Add top-level `exclude` patterns for files and directories across mappings. Previously installed files that become excluded follow normal cleanup rules.
+
 - Rename the release asset `licenses.txt` to `THIRD-PARTY-NOTICES.txt`. The contents are unchanged.
 
 - Use either `tags_file` or `--tags` for an installation. Combining them now fails before planning, even if the file is empty. Multiple command-line tag lists still combine.

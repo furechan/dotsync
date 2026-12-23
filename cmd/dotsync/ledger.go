@@ -102,6 +102,9 @@ func (t *tree) load(dry bool, request *planRequest) error {
 			return err
 		}
 		request.bound = err == nil
+		if request.bound && request.command == "uninstall" {
+			t.protected = append(t.protected, root)
+		}
 		if request.bound && request.command == "install" && request.directory != root {
 			return fmt.Errorf("home is managed by %s, cannot install from %s. Run dotsync uninstall first", root, request.directory)
 		}

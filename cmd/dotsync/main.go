@@ -32,7 +32,7 @@ Place options before the directory. With no command, dotsync shows this help.
       --home DIR         Use DIR for files and state (default $HOME)
   -t, --tags LIST        Select comma-separated tags (repeatable)
   -i, --interactive      Ask about conflicts before applying changes (default)
-  -l, --lazy             Skip conflicts and release ownership
+  -l, --lazy             Skip conflicts without changing files
   -f, --force            Approve file replacement, adoption and deletion
       --ignore-case=BOOL Override filesystem case detection
       --json             Print the complete plan and results as JSON
@@ -78,7 +78,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		ptr   *bool
 		help  string
 	}{
-		{[]string{"lazy", "l"}, &lazy, "skip conflicts and release ownership"},
+		{[]string{"lazy", "l"}, &lazy, "skip conflicts without changing files"},
 		{[]string{"force", "f"}, &force, "approve file replacements, adoptions and deletions"},
 		{[]string{"interactive", "i"}, &interactive, "ask about file conflicts (default)"},
 		{[]string{"quiet", "q"}, &quiet, "suppress normal output"},
@@ -147,10 +147,11 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		return 1
 	}
 	defer lock.Close()
+	filesystemFold := detectFold(int(lock.Fd()))
 	if !overrideCase {
-		*fold = detectFold(int(lock.Fd()))
+		*fold = filesystemFold
 	}
-	request := planRequest{command: command, directory: flags.Arg(0), tags: strings.Join(tags, ",")}
+	request := planRequest{command: command, directory: flags.Arg(0), tags: strings.Join(tags, ","), filesystemFold: filesystemFold}
 	plan, err := buildPlan(root, &request, *fold, dry)
 	if err != nil {
 		fmt.Fprintln(diagnostic, "dotsync:", err)
@@ -229,6 +230,7 @@ type planRequest struct {
 	command, directory, tags string
 	effectiveTags            []string
 	bound                    bool
+	filesystemFold           bool
 }
 
 func buildPlan(home string, request *planRequest, fold, dry bool) ([]*node, error) {
@@ -243,7 +245,7 @@ func buildPlan(home string, request *planRequest, fold, dry bool) ([]*node, erro
 	if !info.IsDir() {
 		return nil, fmt.Errorf("expected home directory: %s", root)
 	}
-	t := tree{root, fold, map[string]*node{}}
+	t := tree{home: root, fold: fold, nodes: map[string]*node{}}
 	if request.command == "install" {
 		directory, err := filepath.Abs(request.directory)
 		if err != nil {
@@ -254,6 +256,7 @@ func buildPlan(home string, request *planRequest, fold, dry bool) ([]*node, erro
 			return nil, err
 		}
 		request.directory = directory
+		t.protected = append(t.protected, directory)
 		info, err := os.Stat(directory)
 		if err != nil {
 			return nil, err
@@ -273,6 +276,9 @@ func buildPlan(home string, request *planRequest, fold, dry bool) ([]*node, erro
 	case "status", "diff":
 		return t.status()
 	case "install", "uninstall":
+		if err := t.checkSources(request.filesystemFold); err != nil {
+			return nil, err
+		}
 		return t.plan()
 	default:
 		return nil, fmt.Errorf("unknown command %q", request.command)

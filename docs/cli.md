@@ -33,7 +33,7 @@ dotsync install ~/dotfiles
 | `--home DIR` | Use an existing directory for files and ownership records. Defaults to `$HOME`. |
 | `--ignore-case=BOOL` | Override case detection for the whole home with `true` or `false`. |
 | `-i, --interactive` | Ask about each file conflict (default). |
-| `-l, --lazy` | Skip conflicting files and release ownership. |
+| `-l, --lazy` | Skip conflicts without changing the files. |
 | `-f, --force` | Approve file actions, including deletion of locally edited files. |
 | `--json` | Print the complete plan and any results as JSON. |
 | `-v, --verbose` | Include unchanged paths in text output. |
@@ -100,6 +100,20 @@ sops
 
 Use one tag per line. Blank lines and text following `#` are ignored. An empty file selects no extra tags. **Use either `tags_file` or `--tags`.** Declaring `tags_file` makes any `--tags` or `-t` argument an error, even with an empty file. Without `tags_file`, repeated CLI tag lists combine. The ledger records the effective selection for diagnostics. Each install computes it afresh. Removing a tag can delete managed files.
 
+### Exclusions
+
+Set `exclude` at the top level to filter all mappings before planning.
+
+```toml
+exclude = [".DS_Store", "*.zwc", ".zsh_history", "cache", "docs/*.tmp"]
+```
+
+Patterns without a slash match file and directory names at any depth. Patterns with a slash match paths relative to each `src`. A matching directory skips its entire subtree. The source root itself is always included.
+
+Patterns use case-sensitive Go filepath globs. `*` and `?` stay within a single path component, and `[abc]` matches one listed character. There is no recursive `**` operator. Empty, absolute or malformed patterns stop the install.
+
+**Excluding a previously managed file makes its destination obsolete** unless another mapping supplies it. Preview with `dotsync install --diff`. Unchanged copies are deleted and local edits trigger a conflict.
+
 ### Mapping fields
 
 | Field | Meaning | Default |
@@ -109,7 +123,7 @@ Use one tag per line. Blank lines and text following `#` are ignored. An empty f
 | `tags` | Include this mapping if any listed tag is selected | `[]` (always included) |
 | `readonly` | Remove all write bits from deployed files | `false` (preserve source permissions) |
 
-dotsync copies regular files recursively and skips source symlinks. It creates the mapped destination even for an empty source. Keep the checkout separate from destination paths to prevent cleanup from deleting sources.
+dotsync copies regular files recursively and skips source symlinks. It creates the mapped destination even for an empty source. Install rejects destinations inside the checkout or an active source directory, even with `--force`. Uninstall protects the checkout path recorded in the ledger.
 
 Unknown tags, missing active sources, duplicate file destinations and an empty selection stop the run. Mapping order gives no priority.
 
@@ -129,7 +143,7 @@ One home can use one checkout at a time. A symlink to the same directory works. 
 
 Interactive mode collects answers before writing. Answer `y` to approve or press Enter to skip. End of input cancels the run.
 
-**Skipping releases ownership.** The file stays untouched. If it is still desired next time, it conflicts again. With `--force`, dotsync can adopt an identical file, replace a differing one or delete an obsolete one. [Some conflicts block every mode](behavior.md#what-stops-a-sync).
+Skipping an update preserves the previous ownership record and snapshot. Skipping adoption leaves the file unmanaged. Skipping deletion releases ownership. With `--force`, dotsync can adopt an identical file, replace a differing one or delete an obsolete one. [Some conflicts block every mode](behavior.md#what-stops-a-sync).
 
 ## JSON output
 

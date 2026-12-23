@@ -40,6 +40,7 @@ Save this as `~/dotfiles/dotsync.toml` alongside the three source directories.
 
 ```toml
 tags_file = "dotsync.tags"
+exclude = [".DS_Store", "*.zwc", ".zsh_history"]
 
 mappings = [
   # All hosts
@@ -62,6 +63,8 @@ printf 'mac\nsops\n' > dotsync.tags
 ```
 
 Each source directory mirrors the layout under `$HOME`. For example, `shared/git/.config/git/config` becomes `~/.config/git/config`. The SOPS mapping uses `dest` to put `config.yaml` in `~/.config/sops/`.
+
+The optional [exclude patterns](docs/cli.md#exclusions) apply to all mappings. Preview changes before excluding previously installed files because dotsync cleans up obsolete copies.
 
 ### Preview and apply
 
