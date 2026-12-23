@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -59,7 +58,7 @@ func TestDiagnosticReports(t *testing.T) {
 	put(t, f.src+"/base", "fixed")
 	check(t, os.Chmod(path, 0644))
 	checkDiagnostic(t, f.sync(t, "", 2, "--json"), path, false, true, "content")
-	f.invoke(t, "", 0, "override", path, filepath.Dir(f.config))
+	f.invoke(t, "", 0, "override", path)
 	checkDiagnostic(t, f.sync(t, "", 0, "-n", "--json"), path, false, true, "content")
 	checkDiagnostic(t, f.sync(t, "", 0, "--json"), path, false, true, "content")
 	checkDiagnostic(t, f.invoke(t, "", 0, "status", "--json"), path, nil, false)

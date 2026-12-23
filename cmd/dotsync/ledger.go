@@ -253,7 +253,15 @@ func openWriter(home string) (*sql.DB, error) {
 			_, err = db.Exec("BEGIN;" + schema + overrideSchema + "COMMIT;")
 		} else if err == nil && version == 2 {
 			_, err = db.Exec("BEGIN;" + overrideSchema + "COMMIT;")
-		} else if err == nil && version != 3 {
+		} else if err == nil && version == 3 {
+			// Early development builds stored action-specific overrides. Never
+			// broaden those approvals to cover a different install action.
+			var old bool
+			err = db.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('overrides') WHERE name='source_root')").Scan(&old)
+			if err == nil && old {
+				_, err = db.Exec("BEGIN; DELETE FROM overrides; ALTER TABLE overrides DROP COLUMN source_root; ALTER TABLE overrides DROP COLUMN action; COMMIT;")
+			}
+		} else if err == nil {
 			err = fmt.Errorf("unsupported ledger version %d", version)
 		}
 	}

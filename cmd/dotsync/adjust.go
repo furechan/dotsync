@@ -16,7 +16,6 @@ import (
 type approval struct {
 	Path        string `json:"path"`
 	Action      string `json:"action"`
-	Root        string `json:"source_root,omitempty"`
 	Source      string `json:"source,omitempty"`
 	Fingerprint string `json:"-"`
 }
@@ -29,26 +28,64 @@ func (n *node) overridable() bool {
 	return n.Conflict != "" && (n.Action == "REPLACE" || n.Action == "DELETE")
 }
 
-// Tie the approval to the entire reviewed operation, including modes,
-// ownership, mapping source, selected tags and the observed destination.
-func review(n *node, r *planRequest) approval {
-	data, _ := json.Marshal(struct {
-		Desired, Owned, Actual object
-		Tags                   []string
-	}{n.Desired, n.Owned, n.Actual, r.effectiveTags})
-	return approval{Path: n.Path, Action: n.Action, Root: r.directory, Fingerprint: fmt.Sprintf("%x", sha256.Sum256(data))}
+// Only the destination and its ledger entry are known at approval time.
+// Install decides whether the conflict calls for replacement or deletion.
+func review(n *node) approval {
+	data, _ := json.Marshal([2]object{n.Owned, n.Actual})
+	path := n.Path
+	if n.recordPath != "" {
+		path = n.recordPath
+	}
+	return approval{Path: path, Action: "OVERRIDE", Fingerprint: fmt.Sprintf("%x", sha256.Sum256(data))}
+}
+
+// Inspect only this path and its parents, including before the first install.
+func (t *tree) approve(path string, dry bool) ([]approval, error) {
+	single := tree{home: t.home, fold: t.fold, nodes: map[string]*node{}}
+	if err := single.add(path, object{Kind: file}, true); err != nil {
+		return nil, err
+	}
+	if _, err := single.inspectNodes(); err != nil {
+		return nil, err
+	}
+	n := single.entry(path)
+	if n.Action == "BLOCK" {
+		return nil, fmt.Errorf("%s: %s", path, n.Conflict)
+	}
+	if n.Actual.Kind != file && n.Actual.Kind != link {
+		return nil, fmt.Errorf("expected an existing file or symlink: %s", path)
+	}
+	if old := t.nodes[t.key(path)]; old != nil {
+		n.Owned = old.Owned
+		n.recordPath = old.recordPath
+	}
+	if n.Owned.Kind == file && n.Actual.Kind == file && len(fileChanges(n.Owned, n.Actual)) == 0 {
+		return nil, fmt.Errorf("destination matches ledger: %s", path)
+	}
+	a := review(n)
+	if !dry {
+		db, err := openWriter(t.home)
+		if err != nil {
+			return nil, err
+		}
+		defer db.Close()
+		if _, err = db.Exec("INSERT OR REPLACE INTO overrides(path,fingerprint) VALUES(?,?)", a.Path, a.Fingerprint); err != nil {
+			return nil, err
+		}
+	}
+	return []approval{a}, nil
 }
 
 func readOverrides(db *sql.DB) ([]approval, error) {
-	rows, err := db.Query("SELECT path,action,source_root,fingerprint FROM overrides ORDER BY path")
+	rows, err := db.Query("SELECT path,fingerprint FROM overrides ORDER BY path")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var result []approval
 	for rows.Next() {
-		var a approval
-		if err := rows.Scan(&a.Path, &a.Action, &a.Root, &a.Fingerprint); err != nil {
+		a := approval{Action: "OVERRIDE"}
+		if err := rows.Scan(&a.Path, &a.Fingerprint); err != nil {
 			return nil, err
 		}
 		result = append(result, a)
@@ -65,8 +102,9 @@ func matchOverrides(plan []*node, r *planRequest) {
 		byPath[a.Path] = a
 	}
 	for _, n := range plan {
-		if a, ok := byPath[n.Path]; ok && n.overridable() && a == review(n, r) {
-			n.Override = true
+		if n.overridable() {
+			current := review(n)
+			n.Override = byPath[current.Path] == current
 		}
 	}
 }
@@ -82,9 +120,6 @@ func writeAdjustments(out io.Writer, items []approval, structured, preview bool)
 		prefix := ""
 		if preview {
 			prefix = "Preview  "
-		}
-		if a.Root != "" {
-			prefix += "OVERRIDE  "
 		}
 		dest := a.Path
 		if a.Source != "" {
@@ -109,36 +144,11 @@ func adjustPath(home *os.File, r planRequest, path string, fold, dry bool) ([]ap
 			return nil, fmt.Errorf("expected a file under %s: %s", t.home, path)
 		}
 	}
-	if r.command == "override" {
-		r.command = "install"
-		plan, err := buildPlan(t.home, &r, fold, dry)
-		if err != nil {
-			return nil, err
-		}
-		for _, n := range plan {
-			if t.key(n.Path) != t.key(path) {
-				continue
-			}
-			if !n.overridable() {
-				return nil, fmt.Errorf("%s: cannot override %s %s", path, n.Action, n.Conflict)
-			}
-			a := review(n, &r)
-			if !dry {
-				db, err := openWriter(t.home)
-				if err != nil {
-					return nil, err
-				}
-				defer db.Close()
-				if _, err = db.Exec("INSERT OR REPLACE INTO overrides(path,action,source_root,fingerprint) VALUES(?,?,?,?)", a.Path, a.Action, a.Root, a.Fingerprint); err != nil {
-					return nil, err
-				}
-			}
-			return []approval{a}, nil
-		}
-		return nil, fmt.Errorf("no installation conflict at %s", path)
-	}
 	if err := t.load(dry, &r); err != nil {
 		return nil, err
+	}
+	if r.command == "override" {
+		return t.approve(path, dry)
 	}
 	if r.command == "list" {
 		return r.overrides, nil

@@ -15,12 +15,12 @@ dotsync uninstall [options]
 dotsync restore [--mode | --content] [options] path
 dotsync adopt [--force] [options] path
 dotsync forget [options] path
-dotsync override [options] path [directory]
+dotsync override [options] path
 dotsync override --list
 dotsync override --clear path
 ```
 
-A bare `dotsync` prints help. `install` and `override path` accept a checkout directory and tags. Place options before positional arguments. The default directory is `.`. Installation fails if that directory lacks `dotsync.toml`. There is no parent search or explicit config file argument.
+A bare `dotsync` prints help. Only `install` accepts a checkout directory and tags. Place options before positional arguments. The default directory is `.`. Installation fails if that directory lacks `dotsync.toml`. There is no parent search or explicit config file argument.
 
 **Each install defines the whole deployment.** Include every tag you want to keep. Omitting a tag can delete previously installed files.
 
@@ -149,7 +149,7 @@ One home can use one checkout at a time. A symlink to the same directory works. 
 
 ## File commands
 
-Each command acts on one file. Absolute paths must be inside the selected home. Relative file paths start at that home. For example, `dotsync restore --home /tmp/demo .zshrc` targets `/tmp/demo/.zshrc`. The optional checkout directory for `override` defaults to the working directory, just like `install`.
+Each command acts on one file. Absolute paths must be inside the selected home. Relative file paths start at that home. For example, `dotsync restore --home /tmp/demo .zshrc` targets `/tmp/demo/.zshrc`. File commands work from any directory without loading configuration or tags.
 
 Use `-n` for a read-only preview, `--json` for an array of actions or `--quiet` to suppress normal output. These commands do not prompt. They reject `--verbose` and conflict modes except for `adopt --force`.
 
@@ -184,15 +184,15 @@ On the next install, `FAST-FORWARD` updates the ledger if the current mapping re
 
 ```sh
 dotsync install --diff ~/dotfiles
-dotsync override ~/.zshrc ~/dotfiles
+dotsync override ~/.zshrc
 dotsync override --list
 dotsync install -n ~/dotfiles
 dotsync install ~/dotfiles
 ```
 
-Review the proposed action first. `override` computes the current install plan and records permission for one conflicting `REPLACE` or `DELETE`. **An override can authorize deletion.** It never deploys the file itself. Use the same checkout and tags for override and install. Unmanaged files are eligible even before the first install. Blocking conflicts cannot be overridden.
+`override` compares one existing destination with the ledger. It accepts a locally changed file, a symlink at the destination or an unmanaged file, including before the first install. It refuses missing paths, unchanged managed files, directories, special files and symlinked parents. It records a one-shot approval without deploying anything.
 
-The approval matches the checkout, selected tags, path, action, ownership, desired source and observed destination. A changed file, mode or symlink target invalidates the match. Preview again before issuing a new override. An install preview labels matches `OVERRIDE` and keeps the original conflict reason. A matching override alone does not cause `install -n` to exit 2.
+The approval matches the destination path, its ledger record and its current state. A new local edit, mode change or symlink target change invalidates the match. **The next install decides whether to replace or delete the path.** Source, configuration and tag changes do not invalidate an override. Check the actual action with `install -n` before applying. Blocking conflicts cannot be overridden. An install preview labels matches `OVERRIDE` and keeps the original conflict reason. A matching override alone does not cause `install -n` to exit 2.
 
 `dotsync override --list` shows stored approvals without consulting the checkout. Use `dotsync install -n` to check which still match. Revoke one with `dotsync override --clear ~/.zshrc`. A full restore or forget also clears the override. Partial restores leave stored overrides untouched.
 

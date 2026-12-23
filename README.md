@@ -103,7 +103,7 @@ dotsync install -n
 dotsync install
 ```
 
-An override can authorize replacement or deletion. It takes effect only if the reviewed conflict still matches. Other conflicts still stop a strict install.
+`override` checks the local path against the ledger without reading configuration or tags. **The next install can replace or delete that path**, even if the source or mappings change after approval. Preview the install to verify the action. Other conflicts still stop a strict install.
 
 Other [file commands](docs/cli.md#file-commands) use the ledger without reading configuration or tags.
 

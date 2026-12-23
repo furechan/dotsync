@@ -146,7 +146,7 @@ func TestFastForwardUnmanaged(t *testing.T) {
 	check(t, os.Chmod(f.home+"/base", 0600))
 	f.sync(t, "", 2)
 	check(t, os.Chmod(f.home+"/base", 0644))
-	f.invoke(t, "", 1, "override", "base", filepath.Dir(f.config))
+	f.invoke(t, "", 0, "override", "base") // no ownership yet, independent of source
 	f.sync(t, "", 0)
 	if f.owned(t)["base"] != file {
 		t.Fatal("no ownership")

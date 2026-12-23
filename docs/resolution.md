@@ -61,7 +61,7 @@ Use the absolute destination from `path`. Each file command supports `-n` for pr
 | Discard local edits | `dotsync restore "$path"` restores the last deployed contents and mode. A subsequent install may apply newer source changes. |
 | Keep only the local contents | `dotsync restore --mode "$path"` restores the recorded mode. Review any remaining content change. |
 | Keep only the local mode | `dotsync restore --content "$path"` restores the recorded bytes. Review any remaining mode change. |
-| Accept a reviewed replacement or deletion | `dotsync override "$path"` authorizes the current action for one install. Check the action again in the preview. |
+| Allow the next install to overwrite local changes | `dotsync override "$path"` approves the observed local state once. Source and tag changes can switch a replacement to a deletion. Verify the action with `install -n`. |
 | Keep an obsolete file outside dotsync | `dotsync forget "$path"` removes ownership and the snapshot. Confirm the file is no longer requested. |
 | `FAST-FORWARD` | Review ownership. Installing records the matching file without rewriting it. It then becomes eligible for cleanup. |
 

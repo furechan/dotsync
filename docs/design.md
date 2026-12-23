@@ -50,7 +50,7 @@ An advisory lock on the home covers planning through execution. Writers take an 
 
 The installation row stores the canonical checkout directory, sorted effective tags and a timestamp. A new install reserves the binding before applying changes so an interrupted deployment with owned files stays bound. Uninstall clears it once all records have been removed or released.
 
-[Schema 3](https://github.com/furechan/dotsync/blob/main/cmd/dotsync/ledger_v3.sql) stores one pending override per destination separately from ownership so even an unmanaged path can be approved. The row records the checkout, action and a fingerprint of the three file states and effective tags. SQLite triggers consume the override in the same statement that writes or deletes the ownership record.
+[Schema 3](https://github.com/furechan/dotsync/blob/main/cmd/dotsync/ledger_v3.sql) stores one pending override per destination separately from ownership so even an unmanaged path can be approved. The row records the destination path and a fingerprint of its ledger entry and current local state. Only install computes the desired state and decides whether to apply the override. SQLite triggers consume the override in the same statement that writes or deletes the ownership record.
 
 **Schema migration.** A writer upgrades schema 1 or 2 to 3 transactionally. Earlier binaries cannot open the upgraded ledger. Old rows initially have no content snapshot. The next install backfills verified unchanged files. For a new or replaced file the same verified bytes supply staging and the ledger. The snapshot and file metadata are committed in one statement. Dotsync buffers one source file at a time for publication.
 

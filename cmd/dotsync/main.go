@@ -20,7 +20,7 @@ const help = `Usage: dotsync install [options] [directory]
        dotsync restore [--mode | --content] [options] path
        dotsync adopt [--force] [options] path
        dotsync forget [options] path
-       dotsync override [options] path [directory]
+       dotsync override [options] path
        dotsync override --list
        dotsync override --clear path
 
@@ -32,9 +32,9 @@ const help = `Usage: dotsync install [options] [directory]
   restore    Restore deployed contents and mode, or just --content or --mode
   adopt      Copy local contents into the existing source, preserving its mode
   forget     Drop ownership without touching the destination
-  override   Allow one reviewed install conflict (--list or --clear path)
+  override   Allow the next install to replace or delete this local file once
 
-Install and override take a directory and tags. Each home is bound to one checkout.
+Only install takes a directory and tags. Each home is bound to one checkout.
 Use either --tags or tags_file. Dropping a tag can remove files.
 Place options before paths. Relative file paths start at home. With no command, dotsync shows this help.
 
@@ -165,8 +165,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		fmt.Fprintln(diagnostic, "dotsync: incompatible file command options")
 		return 1
 	}
-	// Only install and a new override require source discovery.
-	discovery := command == "install" || command == "override" && !list && !clear
+	discovery := command == "install"
 	minArgs, maxArgs := 0, 0
 	if adjust && !list {
 		minArgs, maxArgs = 1, 1
@@ -202,7 +201,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	}
 	request := planRequest{command: command, directory: flags.Arg(0), tags: strings.Join(tags, ","), filesystemFold: filesystemFold}
 	if adjust {
-		request.directory = flags.Arg(1)
+		request.directory = ""
 		request.modeOnly, request.contentOnly, request.force = modeOnly, contentOnly, force
 		if clear {
 			request.command = "clear"

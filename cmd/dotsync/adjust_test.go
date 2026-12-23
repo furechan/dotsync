@@ -79,30 +79,29 @@ func TestRestoreSafety(t *testing.T) {
 
 func TestOverrideWorkflow(t *testing.T) {
 	f := setup(t)
-	root := filepath.Dir(f.config)
 	put(t, f.home+"/base", "local")
 	put(t, f.src+"/other", "same")
 	put(t, f.home+"/other", "different")
 	before := snapshot(t, f.home)
-	f.invoke(t, "", 0, "override", "-n", "base", root)
+	f.invoke(t, "", 0, "override", "-n", "base")
 	f.invoke(t, "", 0, "override", "--list")
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal("preview wrote files")
 	}
-	f.invoke(t, "", 0, "override", "base", root)
+	f.invoke(t, "", 0, "override", "base")
 	f.sync(t, "", 2)
 	if contents(t, f.home+"/base") != "local" || len(f.owned(t)) != 0 {
 		t.Fatal("aborted install modified home")
 	}
-	f.invoke(t, "", 0, "override", f.home+"/other", root)
+	f.invoke(t, "", 0, "override", f.home+"/other")
 	var entries []approval
 	check(t, json.Unmarshal([]byte(f.invoke(t, "", 0, "override", "--list", "--json")), &entries))
-	if len(entries) != 2 || entries[0].Action != "REPLACE" || entries[1].Action != "REPLACE" {
+	if len(entries) != 2 || entries[0].Action != "OVERRIDE" || entries[1].Action != "OVERRIDE" {
 		t.Fatal(entries)
 	}
 	f.invoke(t, "", 0, "override", "--clear", "base")
 	f.sync(t, "", 2)
-	f.invoke(t, "", 0, "override", "base", root)
+	f.invoke(t, "", 0, "override", "base")
 	if got := f.sync(t, "", 0, "-n"); strings.Count(got, "OVERRIDE") != 2 {
 		t.Fatal(got)
 	}
@@ -113,11 +112,11 @@ func TestOverrideWorkflow(t *testing.T) {
 	if contents(t, f.home+"/base") != "fixed" || len(f.owned(t)) != 2 || f.invoke(t, "", 0, "override", "--list") != "" {
 		t.Fatal("not consumed")
 	}
-	f.invoke(t, "", 1, "override", "base", root)
+	f.invoke(t, "", 1, "override", "base")
 	put(t, f.home+"/base", "local")
 	f.sync(t, "", 2)
 	check(t, os.Remove(f.src+"/base"))
-	f.invoke(t, "", 0, "override", "base", root)
+	f.invoke(t, "", 0, "override", "base")
 	f.invoke(t, "", 2, "uninstall")
 	f.sync(t, "", 0)
 	if _, err := os.Lstat(f.home + "/base"); !os.IsNotExist(err) {
@@ -127,26 +126,25 @@ func TestOverrideWorkflow(t *testing.T) {
 
 func TestOverrideInvalidation(t *testing.T) {
 	f := setup(t)
-	root := filepath.Dir(f.config)
 	f.sync(t, "", 0)
 	put(t, f.home+"/base", "local")
-	f.invoke(t, "", 0, "override", "base", root)
+	f.invoke(t, "", 0, "override", "base")
 	put(t, f.src+"/base", "new")
-	f.sync(t, "", 2)
-	f.invoke(t, "", 0, "override", "base", root)
+	f.sync(t, "", 0, "-n")
+	f.invoke(t, "", 0, "override", "base")
 	put(t, f.home+"/base", "new local")
 	f.sync(t, "", 2)
-	f.invoke(t, "", 0, "override", "base", root)
-	check(t, os.Chmod(f.src+"/base", 0700))
+	f.invoke(t, "", 0, "override", "base")
+	check(t, os.Chmod(f.home+"/base", 0700))
 	f.sync(t, "", 2)
-	f.invoke(t, "", 0, "override", "base", root)
+	f.invoke(t, "", 0, "override", "base")
 	f.invoke(t, "", 0, "restore", "base")
 	if f.invoke(t, "", 0, "override", "--list") != "" {
 		t.Fatal("restore retained override")
 	}
 	check(t, os.Remove(f.home+"/base"))
 	check(t, os.Symlink("a", f.home+"/base"))
-	f.invoke(t, "", 0, "override", "base", root)
+	f.invoke(t, "", 0, "override", "base")
 	check(t, os.Remove(f.home+"/base"))
 	check(t, os.Symlink("b", f.home+"/base"))
 	f.sync(t, "", 2)
@@ -163,7 +161,7 @@ func TestAdjustValidation(t *testing.T) {
 	for _, args := range [][]string{
 		{"forget"}, {"restore", "../outside"}, {"restore", "base", "extra"}, {"forget", "--force", "base"},
 		{"override"}, {"override", "--list", "base"}, {"override", "--clear"}, {"override", "--list", "--clear"},
-		{"override", "dir/child", filepath.Dir(f.config)}, {"override", "base", filepath.Dir(f.config)},
+		{"override", "dir/child"}, {"override", "--tags", "mac", "base"}, {"override", "base", filepath.Dir(f.config)},
 	} {
 		f.invoke(t, "", 1, args...)
 	}
@@ -171,12 +169,11 @@ func TestAdjustValidation(t *testing.T) {
 
 func TestOverridePartialExecution(t *testing.T) {
 	f := setup(t)
-	root := filepath.Dir(f.config)
 	put(t, f.src+"/second", "new")
 	f.sync(t, "", 0)
 	for _, name := range []string{"base", "second"} {
 		put(t, f.home+"/"+name, "edit")
-		f.invoke(t, "", 0, "override", name, root)
+		f.invoke(t, "", 0, "override", name)
 	}
 	db, err := sql.Open("sqlite", filepath.Join(f.home, stateDir, ledgerName))
 	check(t, err)
@@ -194,16 +191,60 @@ func TestVersionTwoOverride(t *testing.T) {
 	f := setup(t)
 	ledger(t, f.home, func(db *sql.DB) { _, err := db.Exec(schema); check(t, err) })
 	put(t, f.home+"/base", "local")
-	root := filepath.Dir(f.config)
 	before := snapshot(t, f.home)
 	f.invoke(t, "", 0, "override", "--list")
-	f.invoke(t, "", 0, "override", "-n", "base", root)
+	f.invoke(t, "", 0, "override", "-n", "base")
 	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
 		t.Fatal("read migrated schema")
 	}
-	f.invoke(t, "", 0, "override", "base", root)
+	f.invoke(t, "", 0, "override", "base")
 	f.sync(t, "", 0)
 	if contents(t, f.home+"/base") != "fixed" {
 		t.Fatal("migration lost override")
+	}
+}
+
+func TestOverrideWithoutCheckout(t *testing.T) {
+	f := setup(t)
+	f.sync(t, "", 0)
+	put(t, f.home+"/base", "local")
+	check(t, os.RemoveAll(filepath.Dir(f.config)))
+	t.Chdir(t.TempDir())
+	f.invoke(t, "", 0, "override", "base")
+	if contents(t, f.home+"/base") != "local" {
+		t.Fatal("override changed destination")
+	}
+	put(t, f.config, `mappings=[{src="src",tags=["new"]}]`)
+	put(t, f.src+"/base", "incoming")
+	f.sync(t, "", 0, "--tags", "new", "-n")
+	f.sync(t, "", 0, "--tags", "new")
+	if contents(t, f.home+"/base") != "incoming" {
+		t.Fatal("override depended on source or tags")
+	}
+	put(t, f.home+"/base", "edited")
+	f.invoke(t, "", 0, "override", "base")
+	check(t, os.Remove(f.src+"/base"))
+	if got := f.sync(t, "", 0, "--tags", "new", "-n"); !strings.Contains(got, "(DELETE)") {
+		t.Fatal(got)
+	}
+	f.sync(t, "", 0, "--tags", "new")
+	if _, err := os.Stat(f.home + "/base"); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+}
+
+func TestOverrideOldDevelopmentLedger(t *testing.T) {
+	f := setup(t)
+	f.sync(t, "", 0)
+	db, err := sql.Open("sqlite", filepath.Join(f.home, stateDir, ledgerName))
+	check(t, err)
+	_, err = db.Exec("ALTER TABLE overrides ADD COLUMN source_root TEXT NOT NULL DEFAULT ''; ALTER TABLE overrides ADD COLUMN action TEXT NOT NULL DEFAULT 'REPLACE' CHECK(action IN ('REPLACE','DELETE'))")
+	check(t, err)
+	check(t, db.Close())
+	put(t, f.home+"/base", "local")
+	f.invoke(t, "", 0, "override", "base")
+	f.sync(t, "", 0)
+	if contents(t, f.home+"/base") != "fixed" {
+		t.Fatal("override failed")
 	}
 }
