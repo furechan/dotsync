@@ -24,14 +24,14 @@ func resolve(plan []*node, strict, lazy, force bool, input io.Reader, diag io.Wr
 		if n.Action == "BLOCK" || n.Action == "CONFLICT" {
 			return errors.New("resolve blocking conflicts before syncing")
 		}
-		conflicts = conflicts || n.Conflict != ""
+		conflicts = conflicts || n.unresolved()
 	}
 	if strict && conflicts {
 		return errStrict
 	}
 	reader := bufio.NewReader(input)
 	for _, n := range plan {
-		if n.Conflict == "" || force {
+		if !n.unresolved() || force {
 			continue
 		}
 		if !lazy {
@@ -112,7 +112,14 @@ func verify(fd int, name string, expected object) error {
 		}
 	case unix.S_IFLNK:
 		if expected.Kind == link {
-			return nil
+			buf := make([]byte, 4096)
+			size, err := unix.Readlinkat(fd, name, buf)
+			if err != nil {
+				return err
+			}
+			if size < len(buf) && linkDigest(string(buf[:size])) == expected.Digest {
+				return nil
+			}
 		}
 	case unix.S_IFREG:
 		if expected.Kind != file || uint32(stat.Mode)&0777 != expected.Mode {
@@ -265,7 +272,11 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 	}
 	var content []byte
 	if n.Desired.Kind == file {
-		content, err = sourceBytes(n.Desired)
+		if n.snapshot != nil {
+			content = *n.snapshot
+		} else {
+			content, err = sourceBytes(n.Desired)
+		}
 		if err != nil {
 			return err
 		}
@@ -322,7 +333,7 @@ func apply(home *os.File, db *sql.DB, staging int, n *node) (err error) {
 }
 
 func execute(home *os.File, plan []*node, request planRequest) (err error) {
-	if len(plan) == 0 && request.command == "uninstall" && !request.bound {
+	if len(plan) == 0 && request.command == "uninstall" && !request.bound && len(request.overrides) == 0 {
 		return nil
 	}
 	db, err := openWriter(home.Name())

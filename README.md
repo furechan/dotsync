@@ -87,6 +87,21 @@ dotsync install
 
 On Orb, put `orb` in `dotsync.tags` and run `dotsync install` for Git, Zsh and Orb’s AWS config. Choose only one of `mac` and `orb` because both supply `~/.aws/config`.
 
+## Resolve one file
+
+Run these commands from the checkout to review a conflict and allow the proposed action for one path.
+
+```sh
+dotsync install --diff
+dotsync override ~/.zshenv
+dotsync install -n
+dotsync install
+```
+
+An override can authorize adoption, replacement or deletion. It takes effect only if the reviewed conflict still matches. Other conflicts still stop a strict install.
+
+Two [file commands](docs/cli.md#file-commands) work without a checkout. `dotsync restore ~/.zshenv` discards local edits and restores the last deployed copy. `dotsync forget ~/.zshenv` removes ownership and the snapshot while leaving the file untouched.
+
 ## Try it in a disposable home
 
 From the same checkout, install into an empty directory and verify the next preview shows `KEEP`.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `restore`, `forget` and one-shot `override` for individual files. Preview each with `-n`. Use `override --list` and `override --clear <path>` to inspect and revoke pending overrides.
+- Upgrade existing ledgers to schema 3 on the next write. Older dotsync releases cannot read the upgraded ledger. Read-only previews do not migrate it.
+
 - **Breaking CLI change.** Install and uninstall now default to `--strict`. Planning conflicts stop the run before writes. Use `--interactive` to retain prompts.
 - Report all conflicts in a completed plan. JSON includes aborted plans and per-path execution failures. Linked parents now appear as blocked paths in previews (exit 2).
 

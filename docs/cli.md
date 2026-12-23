@@ -12,9 +12,14 @@ dotsync install [options] [directory]
 dotsync status [options]
 dotsync diff [options]
 dotsync uninstall [options]
+dotsync restore [options] path
+dotsync forget [options] path
+dotsync override [options] path [directory]
+dotsync override --list
+dotsync override --clear path
 ```
 
-A bare `dotsync` prints help. Only `install` accepts a directory or tags. Place options before the directory. The default directory is `.`. Installation fails if that directory lacks `dotsync.toml`. There is no parent search or explicit config file argument.
+A bare `dotsync` prints help. `install` and `override path` accept a checkout directory and tags. Place options before positional arguments. The default directory is `.`. Installation fails if that directory lacks `dotsync.toml`. There is no parent search or explicit config file argument.
 
 **Each install defines the whole deployment.** Include every tag you want to keep. Omitting a tag can delete previously installed files.
 
@@ -140,6 +145,38 @@ One home can use one checkout at a time. A symlink to the same directory works. 
 
 **The ledger contains plaintext file contents** under `~/.local/state/dotsync/`. Treat the ledger and backups as sensitive. Only the last deployed version is retained for each managed file.
 
+## File commands
+
+Each command acts on one file. Absolute paths must be inside the selected home. Relative file paths start at that home. For example, `dotsync restore --home /tmp/demo .zshrc` targets `/tmp/demo/.zshrc`. The optional checkout directory for `override` defaults to the working directory, just like `install`.
+
+Use `-n` for a read-only preview, `--json` for an array of actions or `--quiet` to suppress normal output. These commands do not prompt. They reject conflict modes and `--verbose`.
+
+### Restore
+
+`dotsync restore ~/.zshrc` **discards local edits** and restores the ledger snapshot and its recorded permission bits, even if the checkout has changed or disappeared. It recreates missing parents. A symlink at the destination is replaced without following it. A linked parent, directory at the file path or missing snapshot prevents restoration.
+
+### Forget
+
+`dotsync forget ~/.zshrc` removes ownership and the snapshot, even if the destination is already missing. It leaves the filesystem copy untouched. If the configuration still requests the file, a later install recreates a missing copy or reports an existing copy as unmanaged. Remove the mapping or exclude the file to stop deploying it permanently. Forgetting a path leaves the checkout binding intact.
+
+### Override
+
+```sh
+dotsync install --diff ~/dotfiles
+dotsync override ~/.zshrc ~/dotfiles
+dotsync override --list
+dotsync install -n ~/dotfiles
+dotsync install ~/dotfiles
+```
+
+Review the proposed action first. `override` computes the current install plan and records permission for one conflicting `ADOPT`, `REPLACE` or `DELETE`. **An override can authorize deletion.** It never deploys the file itself. Use the same checkout and tags for override and install. Unmanaged files are eligible even before the first install. Blocking conflicts cannot be overridden.
+
+The approval matches the checkout, selected tags, path, action, ownership, desired source and observed destination. A changed file, mode or symlink target invalidates the match. Preview again before issuing a new override. An install preview labels matches `OVERRIDE` and keeps the original conflict reason. A matching override alone does not cause `install -n` to exit 2.
+
+`dotsync override --list` shows stored approvals without consulting the checkout. Use `dotsync install -n` to check which still match. Revoke one with `dotsync override --clear ~/.zshrc`. Restoring or forgetting a file also clears its override.
+
+Previews and aborted plans preserve approvals. Each successfully committed file consumes its override even if a later operation fails. A completed install clears leftover stale approvals. Uninstall never applies overrides and clears them on completion.
+
 ## Conflict modes
 
 Both install and uninstall default to `--strict`. They never prompt in this mode. A conflict stops the entire plan before any writes, including unrelated changes. Text diagnostics list the paths, reasons and proposed actions on stderr. Use `--interactive` to review individual conflicts.
@@ -158,7 +195,7 @@ dotsync install --dry-run --json
 
 Use both flags for a read-only preview. `--json` alone can apply changes. Prompts and errors go to stderr. Capture both streams separately.
 
-For automated diagnosis, read every entry with a nonempty `conflict`. Compare `actual` with `owned` to identify local edits and with `desired` to understand the proposed operation. Use `dotsync diff --json` for local content changes or `dotsync install --diff --json` for incoming changes. These diffs can include sensitive file contents.
+For automated diagnosis, check entries with a nonempty `conflict` and no matching `override`. Compare `actual` with `owned` to identify local edits and with `desired` to understand the proposed operation. Use `dotsync diff --json` for local content changes or `dotsync install --diff --json` for incoming changes. These diffs can include sensitive file contents.
 
 If resolution stops the plan, all entries have `result` set to `aborted`. This includes unaffected paths. If execution fails on a path, that entry has `result` set to `failed` and an `error` message. Earlier operations can already have taken effect. Errors before a plan exists, such as invalid TOML, are reported on stderr without a JSON plan.
 
@@ -172,6 +209,7 @@ On exit code `0` or `2`, stdout contains a JSON array including unchanged paths.
 | `detail` | Explanation of a reported difference, when available |
 | `diff` | Unified text changes for a file, when available |
 | `conflict` | Reason for a conflict, when present |
+| `override` | `true` when the pending approval matches this install action |
 | `result` | `aborted`, `ok`, `skipped`, `failed` or `unmanaged` for parents created during ledger setup. Absent for previews and pending operations. |
 | `error` | Execution error for a failed path, when available. |
 

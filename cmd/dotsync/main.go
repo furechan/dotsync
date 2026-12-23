@@ -17,15 +17,23 @@ const help = `Usage: dotsync install [options] [directory]
        dotsync status [options]
        dotsync diff [options]
        dotsync uninstall [options]
+       dotsync restore|forget [options] path
+       dotsync override [options] path [directory]
+       dotsync override --list
+       dotsync override --clear path
 
   install    Apply dotsync.toml from directory (default: current directory)
   status     Check managed paths against the last deployment
   diff       Show local edits against deployed snapshots
   uninstall  Remove managed files from the selected home
 
-Only install takes a directory or tags. Each home is bound to one checkout.
+  restore    Discard local changes and restore the deployed snapshot
+  forget     Drop ownership without touching the destination
+  override   Allow one reviewed install conflict (--list or --clear path)
+
+Install and override take a directory and tags. Each home is bound to one checkout.
 Use either --tags or tags_file. Dropping a tag can remove files.
-Place options before the directory. With no command, dotsync shows this help.
+Place options before paths. Relative file paths start at home. With no command, dotsync shows this help.
 
       --diff             Preview the full install with unified diffs
   -n, --dry-run          Preview without writing or prompting
@@ -62,7 +70,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	}
 	command := args[0]
 	switch command {
-	case "install", "uninstall", "status", "diff":
+	case "install", "uninstall", "status", "diff", "restore", "forget", "override":
 	default:
 		fmt.Fprintf(diagnostic, "dotsync: unknown command %q\n%s", command, help)
 		return 1
@@ -105,6 +113,11 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	for _, n := range []string{"verbose", "v"} {
 		flags.BoolVar(&verbose, n, false, "show unchanged paths")
 	}
+	var list, clear bool
+	if command == "override" {
+		flags.BoolVar(&list, "list", false, "list pending overrides")
+		flags.BoolVar(&clear, "clear", false, "revoke an override")
+	}
 	var installDiff bool
 	if command == "install" {
 		flags.BoolVar(&installDiff, "diff", false, "preview all installation changes")
@@ -139,15 +152,31 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		fmt.Fprintln(diagnostic, "dotsync: read-only reports do not accept conflict modes")
 		return 1
 	}
-	dry = dry || report
-	if command != "install" && (flags.NArg() != 0 || len(tags) != 0) {
-		fmt.Fprintf(diagnostic, "dotsync: %s does not accept a directory or tags\n", command)
+	adjust := command == "restore" || command == "forget" || command == "override"
+	if adjust && (modes > 0 || verbose) {
+		fmt.Fprintln(diagnostic, "dotsync: file commands do not accept conflict modes or --verbose")
 		return 1
 	}
-	if flags.NArg() > 1 || (flags.NArg() == 1 && flags.Arg(0) == "") || *home == "" || (quiet && (verbose || *structured)) {
+	// Only install and a new override require source discovery.
+	discovery := command == "install" || command == "override" && !list && !clear
+	minArgs, maxArgs := 0, 0
+	if adjust && !list {
+		minArgs, maxArgs = 1, 1
+	}
+	if discovery {
+		maxArgs++
+	}
+	if list && clear || flags.NArg() < minArgs || flags.NArg() > maxArgs || !discovery && len(tags) > 0 || *home == "" || quiet && (verbose || *structured) {
 		flags.Usage()
 		return 1
 	}
+	for _, arg := range flags.Args() {
+		if arg == "" {
+			flags.Usage()
+			return 1
+		}
+	}
+	dry = dry || report || list
 	root, err := filepath.Abs(*home)
 	if err != nil {
 		fmt.Fprintln(diagnostic, err)
@@ -164,6 +193,24 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		*fold = filesystemFold
 	}
 	request := planRequest{command: command, directory: flags.Arg(0), tags: strings.Join(tags, ","), filesystemFold: filesystemFold}
+	if adjust {
+		request.directory = flags.Arg(1)
+		if clear {
+			request.command = "clear"
+		}
+		if list {
+			request.command = "list"
+		}
+		items, err := adjustPath(lock, request, flags.Arg(0), *fold, dry)
+		if err == nil && !quiet {
+			err = writeAdjustments(out, items, *structured, dry && !list)
+		}
+		if err != nil {
+			fmt.Fprintln(diagnostic, "dotsync:", err)
+			return 1
+		}
+		return 0
+	}
 	plan, err := buildPlan(root, &request, *fold, dry)
 	if err != nil {
 		fmt.Fprintln(diagnostic, "dotsync:", err)
@@ -186,7 +233,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 			}
 			for _, n := range plan {
 				n.Result = "aborted"
-				if !*structured && n.Conflict != "" {
+				if !*structured && n.unresolved() {
 					fmt.Fprintf(diagnostic, "CONFLICT  %s  %s (%s)\n", n.Path, n.Conflict, n.Action)
 				}
 			}
@@ -201,7 +248,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 	status := 0
 	counts := map[string]int{}
 	for _, n := range plan {
-		if n.Result == "skipped" || (dry && n.Conflict != "") {
+		if n.Result == "skipped" || (dry && n.unresolved()) {
 			status = 2
 		}
 		if *structured || quiet {
@@ -210,7 +257,9 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		label := n.Action
 		if n.Result == "skipped" {
 			label = "SKIP"
-		} else if dry && n.Conflict != "" {
+		} else if n.Override {
+			label = "OVERRIDE"
+		} else if dry && n.unresolved() {
 			label = "CONFLICT"
 		} else if n.Action == "KEEP" && n.Desired.Source != n.Owned.Source {
 			label = "UPDATE SOURCE"
@@ -218,8 +267,8 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 		counts[label]++
 		if label == "SKIP" {
 			fmt.Fprintf(out, "SKIP      %s  %s\n", n.Path, n.Conflict)
-		} else if label == "CONFLICT" {
-			fmt.Fprintf(out, "CONFLICT  %s  %s (%s)\n", n.Path, n.Conflict, n.Action)
+		} else if label == "CONFLICT" || label == "OVERRIDE" {
+			fmt.Fprintf(out, "%-9s %s  %s (%s)\n", label, n.Path, n.Conflict, n.Action)
 		} else if label == "UPDATE SOURCE" {
 			fmt.Fprintf(out, "KEEP      %s  source → %s\n", n.Path, n.Desired.Source)
 		} else if verbose || n.Action != "KEEP" {
@@ -232,7 +281,7 @@ func cli(args []string, input io.Reader, out, diagnostic io.Writer) int {
 			title = "Preview"
 		}
 		var parts []string
-		for _, action := range []string{"CREATE", "COPY", "REPLACE", "ADOPT", "CONVERT", "UPDATE SOURCE", "DELETE", "RELEASE", "FORGET", "KEEP", "SKIP", "CONFLICT"} {
+		for _, action := range []string{"CREATE", "COPY", "REPLACE", "ADOPT", "CONVERT", "UPDATE SOURCE", "DELETE", "RELEASE", "FORGET", "KEEP", "SKIP", "CONFLICT", "OVERRIDE"} {
 			if count := counts[action]; count > 0 {
 				parts = append(parts, fmt.Sprintf("%s %d", strings.ToLower(action), count))
 			}
@@ -264,6 +313,7 @@ func failureReport(plan []*node, structured bool, out, diagnostic io.Writer, cod
 type planRequest struct {
 	command, directory, tags string
 	effectiveTags            []string
+	overrides                []approval
 	bound                    bool
 	filesystemFold           bool
 }
@@ -314,7 +364,11 @@ func buildPlan(home string, request *planRequest, fold, dry bool) ([]*node, erro
 		if err := t.checkSources(request.filesystemFold); err != nil {
 			return nil, err
 		}
-		return t.plan()
+		plan, err := t.plan()
+		if err == nil && request.command == "install" {
+			matchOverrides(plan, request)
+		}
+		return plan, err
 	default:
 		return nil, fmt.Errorf("unknown command %q", request.command)
 	}

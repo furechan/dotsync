@@ -23,6 +23,8 @@ type node struct {
 	decision
 	parent         bool
 	hasSnapshot    bool
+	snapshot       *[]byte
+	Override       bool    `json:"override,omitempty"`
 	pendingDeletes []*node // Child removals awaiting conflict resolution.
 	recordPath     string  // Original spelling of the SQLite primary key.
 	Result         string  `json:"result,omitempty"`
@@ -124,7 +126,11 @@ func inspect(path string) (object, error) {
 	case info.IsDir():
 		return object{Kind: dir}, nil
 	case info.Mode()&os.ModeSymlink != 0:
-		return object{Kind: link}, nil
+		target, err := os.Readlink(path)
+		if err != nil {
+			return object{}, err
+		}
+		return object{Kind: link, Digest: linkDigest(target)}, nil
 	default:
 		return object{Kind: other}, nil
 	}

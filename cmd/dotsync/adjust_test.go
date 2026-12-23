@@ -1,0 +1,209 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestRestoreAndForget(t *testing.T) {
+	f := setup(t)
+	path := f.home + "/sub/item"
+	data := strings.Repeat("a", maxDiffSize+1)
+	put(t, f.src+"/sub/item", data)
+	check(t, os.Chmod(f.src+"/sub/item", 0755))
+	f.sync(t, "", 0)
+	check(t, os.RemoveAll(filepath.Dir(f.config)))
+	put(t, f.home+"/base", "local")
+	put(t, path, "edit")
+	before := snapshot(t, f.home)
+	f.invoke(t, "", 0, "restore", "-n", path)
+	f.invoke(t, "", 0, "forget", "-n", "sub/item")
+	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
+		t.Fatal("preview wrote files")
+	}
+	f.invoke(t, "", 0, "restore", path)
+	info, err := os.Stat(path)
+	check(t, err)
+	if contents(t, path) != data || info.Mode().Perm() != 0755 || contents(t, f.home+"/base") != "local" {
+		t.Fatal("bad restore")
+	}
+	check(t, os.RemoveAll(filepath.Dir(path)))
+	f.invoke(t, "", 0, "restore", "sub/item")
+	if contents(t, path) != data {
+		t.Fatal("missing parent")
+	}
+	check(t, os.Remove(path))
+	f.invoke(t, "", 0, "forget", path)
+	f.invoke(t, "", 0, "forget", "base")
+	if contents(t, f.home+"/base") != "local" || f.owned(t)["base"] != missing || f.owned(t)["sub/item"] != missing {
+		t.Fatal("forget")
+	}
+	f.invoke(t, "", 1, "restore", "base")
+	f.invoke(t, "", 1, "forget", "sub")
+}
+
+func TestRestoreSafety(t *testing.T) {
+	f := setup(t)
+	put(t, f.src+"/sub/item", "original")
+	f.sync(t, "", 0)
+	outside := t.TempDir()
+	put(t, outside+"/item", "external")
+	check(t, os.RemoveAll(f.home+"/sub"))
+	check(t, os.Symlink(outside, f.home+"/sub"))
+	f.invoke(t, "", 1, "restore", "sub/item")
+	check(t, os.Remove(f.home+"/base"))
+	check(t, os.Symlink(outside+"/item", f.home+"/base"))
+	f.invoke(t, "", 0, "restore", "base")
+	if contents(t, outside+"/item") != "external" || contents(t, f.home+"/base") != "fixed" {
+		t.Fatal("followed symlink")
+	}
+	db, err := sql.Open("sqlite", filepath.Join(f.home, stateDir, ledgerName))
+	check(t, err)
+	put(t, f.home+"/base", "local")
+	for _, query := range []string{"UPDATE objects SET content=x'ff' WHERE kind='file'", "UPDATE objects SET content=NULL WHERE kind='file'"} {
+		_, err = db.Exec(query)
+		check(t, err)
+		f.invoke(t, "", 1, "restore", "-n", "base")
+		f.invoke(t, "", 1, "restore", "base")
+		if contents(t, f.home+"/base") != "local" {
+			t.Fatal("invalid snapshot used")
+		}
+	}
+	check(t, db.Close())
+}
+
+func TestOverrideWorkflow(t *testing.T) {
+	f := setup(t)
+	root := filepath.Dir(f.config)
+	put(t, f.home+"/base", "local")
+	put(t, f.src+"/other", "same")
+	put(t, f.home+"/other", "same")
+	before := snapshot(t, f.home)
+	f.invoke(t, "", 0, "override", "-n", "base", root)
+	f.invoke(t, "", 0, "override", "--list")
+	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
+		t.Fatal("preview wrote files")
+	}
+	f.invoke(t, "", 0, "override", "base", root)
+	f.sync(t, "", 2)
+	if contents(t, f.home+"/base") != "local" || len(f.owned(t)) != 0 {
+		t.Fatal("aborted install modified home")
+	}
+	f.invoke(t, "", 0, "override", f.home+"/other", root)
+	var entries []approval
+	check(t, json.Unmarshal([]byte(f.invoke(t, "", 0, "override", "--list", "--json")), &entries))
+	if len(entries) != 2 || entries[0].Action != "REPLACE" || entries[1].Action != "ADOPT" {
+		t.Fatal(entries)
+	}
+	f.invoke(t, "", 0, "override", "--clear", "base")
+	f.sync(t, "", 2)
+	f.invoke(t, "", 0, "override", "base", root)
+	if got := f.sync(t, "", 0, "-n"); strings.Count(got, "OVERRIDE") != 2 {
+		t.Fatal(got)
+	}
+	if got := f.sync(t, "", 2, "--diff", "--json"); strings.Count(got, `"override":true`) != 2 {
+		t.Fatal(got)
+	}
+	f.sync(t, "", 0)
+	if contents(t, f.home+"/base") != "fixed" || len(f.owned(t)) != 2 || f.invoke(t, "", 0, "override", "--list") != "" {
+		t.Fatal("not consumed")
+	}
+	f.invoke(t, "", 1, "override", "base", root)
+	put(t, f.home+"/base", "local")
+	f.sync(t, "", 2)
+	check(t, os.Remove(f.src+"/base"))
+	f.invoke(t, "", 0, "override", "base", root)
+	f.invoke(t, "", 2, "uninstall")
+	f.sync(t, "", 0)
+	if _, err := os.Lstat(f.home + "/base"); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+}
+
+func TestOverrideInvalidation(t *testing.T) {
+	f := setup(t)
+	root := filepath.Dir(f.config)
+	f.sync(t, "", 0)
+	put(t, f.home+"/base", "local")
+	f.invoke(t, "", 0, "override", "base", root)
+	put(t, f.src+"/base", "new")
+	f.sync(t, "", 2)
+	f.invoke(t, "", 0, "override", "base", root)
+	put(t, f.home+"/base", "new local")
+	f.sync(t, "", 2)
+	f.invoke(t, "", 0, "override", "base", root)
+	check(t, os.Chmod(f.src+"/base", 0700))
+	f.sync(t, "", 2)
+	f.invoke(t, "", 0, "override", "base", root)
+	f.invoke(t, "", 0, "restore", "base")
+	if f.invoke(t, "", 0, "override", "--list") != "" {
+		t.Fatal("restore retained override")
+	}
+	check(t, os.Remove(f.home+"/base"))
+	check(t, os.Symlink("a", f.home+"/base"))
+	f.invoke(t, "", 0, "override", "base", root)
+	check(t, os.Remove(f.home+"/base"))
+	check(t, os.Symlink("b", f.home+"/base"))
+	f.sync(t, "", 2)
+	f.invoke(t, "", 0, "forget", "base")
+	if f.invoke(t, "", 0, "override", "--list") != "" {
+		t.Fatal("forget retained override")
+	}
+}
+
+func TestAdjustValidation(t *testing.T) {
+	f := setup(t)
+	put(t, f.src+"/dir/child", "data")
+	check(t, os.Symlink(t.TempDir(), f.home+"/dir"))
+	for _, args := range [][]string{
+		{"forget"}, {"restore", "../outside"}, {"restore", "base", "extra"}, {"forget", "--force", "base"},
+		{"override"}, {"override", "--list", "base"}, {"override", "--clear"}, {"override", "--list", "--clear"},
+		{"override", "dir/child", filepath.Dir(f.config)}, {"override", "base", filepath.Dir(f.config)},
+	} {
+		f.invoke(t, "", 1, args...)
+	}
+}
+
+func TestOverridePartialExecution(t *testing.T) {
+	f := setup(t)
+	root := filepath.Dir(f.config)
+	put(t, f.src+"/second", "new")
+	f.sync(t, "", 0)
+	for _, name := range []string{"base", "second"} {
+		put(t, f.home+"/"+name, "edit")
+		f.invoke(t, "", 0, "override", name, root)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(f.home, stateDir, ledgerName))
+	check(t, err)
+	_, err = db.Exec("CREATE TRIGGER fail_second BEFORE INSERT ON objects WHEN NEW.path LIKE '%/second' BEGIN SELECT RAISE(ABORT,'second failed'); END")
+	check(t, err)
+	check(t, db.Close())
+	f.sync(t, "", 1)
+	got := f.invoke(t, "", 0, "override", "--list")
+	if strings.Contains(got, "/base") || !strings.Contains(got, "/second") {
+		t.Fatal(got)
+	}
+}
+
+func TestVersionTwoOverride(t *testing.T) {
+	f := setup(t)
+	ledger(t, f.home, func(db *sql.DB) { _, err := db.Exec(schema); check(t, err) })
+	put(t, f.home+"/base", "local")
+	root := filepath.Dir(f.config)
+	before := snapshot(t, f.home)
+	f.invoke(t, "", 0, "override", "--list")
+	f.invoke(t, "", 0, "override", "-n", "base", root)
+	if !reflect.DeepEqual(before, snapshot(t, f.home)) {
+		t.Fatal("read migrated schema")
+	}
+	f.invoke(t, "", 0, "override", "base", root)
+	f.sync(t, "", 0)
+	if contents(t, f.home+"/base") != "fixed" {
+		t.Fatal("migration lost override")
+	}
+}

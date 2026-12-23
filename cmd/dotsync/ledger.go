@@ -94,7 +94,13 @@ func (t *tree) load(dry bool, request *planRequest) error {
 	switch version {
 	case 1:
 		// Read legacy records without upgrading on preview.
-	case 2:
+	case 2, 3:
+		if version == 3 {
+			request.overrides, err = readOverrides(db)
+			if err != nil {
+				return err
+			}
+		}
 		content = "content IS NOT NULL"
 		var root string
 		err = db.QueryRow("SELECT source_root FROM installation WHERE id=1").Scan(&root)
@@ -102,7 +108,7 @@ func (t *tree) load(dry bool, request *planRequest) error {
 			return err
 		}
 		request.bound = err == nil
-		if request.bound && request.command == "uninstall" {
+		if request.bound && (request.command == "uninstall" || request.command == "restore") {
 			t.protected = append(t.protected, root)
 		}
 		if request.bound && request.command == "install" && request.directory != root {
@@ -154,6 +160,9 @@ var initialSchema string
 
 //go:embed ledger.sql
 var schema string
+
+//go:embed ledger_v3.sql
+var overrideSchema string
 
 // Lock the home before planning. Readers take shared locks and need no lock file.
 func lockHome(home string, dry bool) (*os.File, error) {
@@ -236,13 +245,15 @@ func openWriter(home string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if fresh {
-		_, err = db.Exec("BEGIN;" + initialSchema + schema + "COMMIT;")
+		_, err = db.Exec("BEGIN;" + initialSchema + schema + overrideSchema + "COMMIT;")
 	} else {
 		var version int
 		err = db.QueryRow("PRAGMA user_version").Scan(&version)
 		if err == nil && version == 1 {
-			_, err = db.Exec("BEGIN;" + schema + "COMMIT;")
-		} else if err == nil && version != 2 {
+			_, err = db.Exec("BEGIN;" + schema + overrideSchema + "COMMIT;")
+		} else if err == nil && version == 2 {
+			_, err = db.Exec("BEGIN;" + overrideSchema + "COMMIT;")
+		} else if err == nil && version != 3 {
 			err = fmt.Errorf("unsupported ledger version %d", version)
 		}
 	}
@@ -284,6 +295,12 @@ func bindHome(db *sql.DB, request planRequest) error {
 }
 
 func finishDeployment(db *sql.DB, request planRequest, changed bool) error {
+	if len(request.overrides) > 0 {
+		// Discard stale approvals after a completed deployment.
+		if _, err := db.Exec("DELETE FROM overrides"); err != nil {
+			return err
+		}
+	}
 	if request.command == "uninstall" {
 		_, err := db.Exec("DELETE FROM installation WHERE NOT EXISTS (SELECT 1 FROM objects)")
 		return err
@@ -293,8 +310,12 @@ func finishDeployment(db *sql.DB, request planRequest, changed bool) error {
 	return err
 }
 
-// Only local text diffs need snapshot bytes. Limit reads even for large blobs.
+// Limit local text diffs even for large blobs. Restore needs the full snapshot.
 func storedContent(home, path string) ([]byte, error) {
+	return readSnapshot(home, path, maxDiffSize)
+}
+
+func readSnapshot(home, path string, limit int) ([]byte, error) {
 	ledger, err := findLedger(filepath.Join(home, stateDir), true)
 	if err != nil {
 		return nil, err
@@ -309,12 +330,16 @@ func storedContent(home, path string) ([]byte, error) {
 	}
 	defer db.Close()
 	var data []byte
+	if limit == 0 {
+		err = db.QueryRow("SELECT content FROM objects WHERE path=?", path).Scan(&data)
+		return data, err
+	}
 	var length int
-	err = db.QueryRow("SELECT length(content), CASE WHEN length(content)<=? THEN content END FROM objects WHERE path=?", maxDiffSize, path).Scan(&length, &data)
+	err = db.QueryRow("SELECT length(content), CASE WHEN length(content)<=? THEN content END FROM objects WHERE path=?", limit, path).Scan(&length, &data)
 	if err != nil {
 		return nil, err
 	}
-	if length > maxDiffSize {
+	if length > limit {
 		return nil, errLargeDiff
 	}
 	return data, nil

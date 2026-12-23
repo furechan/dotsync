@@ -81,6 +81,9 @@ func writeReport(home *os.File, plan []*node, command string, verbose, quiet, st
 			continue
 		}
 		line := fmt.Sprintf("%-9s %s", n.Action, n.Path)
+		if n.Override {
+			line += "  OVERRIDE"
+		}
 		if n.Conflict != "" {
 			line += "  " + n.Conflict
 		}
