@@ -12,6 +12,8 @@ The [installer](docs/install.sh) downloads the latest binary from [GitHub Releas
 
 On macOS arm64 and Linux arm64 or amd64, the installer requires `curl` and either `sha256sum` or `shasum`. [Pin a release](docs/index.md#pin-a-release).
 
+**Upgrading from v0.5.0?** Remove `#` comments from tag files. Replace `install --diff` with `diff --source` to compare the checkout with the last deployment. Use `install --dry-run` to preview actions and conflicts.
+
 **Upgrading from v0.3.0?** Convert your JSON mappings to `dotsync.toml` and run the first install from the original checkout. See the [migration guide](docs/cli.md#upgrading-from-v030).
 
 ## Example dotfiles checkout

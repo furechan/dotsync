@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## v0.6.0
+
+### Upgrading from v0.5.0
 
 - **Breaking tag file change.** Separate tags with any whitespace. Existing one-tag-per-line files still work. Remove full-line and inline `#` comments before upgrading. The `--tags` option still uses commas.
 - **Breaking CLI change.** Replace `install --diff` with `diff --source [directory]`. The new report compares deployed snapshots with the selected sources independently of local changes. Use `install --dry-run` to inspect deployment actions and conflicts.
 - Both diffs write unified patches to stdout and diagnostics to stderr. Patch paths are relative to the selected home. Missing legacy snapshots produce a summary without consulting the checkout for old contents.
+- Add a [documentation index](https://furechan.github.io/dotsync/llms.txt), an automatic sitemap and repository guidance for coding agents.
 
 ## v0.5.0
 
