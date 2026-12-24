@@ -136,7 +136,7 @@ Adding or removing a directory changes the deployment on the next install. Previ
 
 ### File selection
 
-Set `include` on a mapping to copy regular files matching any listed pattern. For example, this configuration selects two filename patterns from the vault and leaves the other mapping unfiltered.
+In v0.8.0 and later, set `include` on a mapping to copy regular files matching any listed pattern. For example, this configuration selects two filename patterns from the vault and leaves the other mapping unfiltered.
 
 ```toml
 exclude = ["drafts", "*.tmp"]

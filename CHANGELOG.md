@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.8.0
 
 - Select files per mapping with `include`. Global exclusions take precedence. Preview narrowed mappings with `dotsync install -n` to see obsolete copies and local conflicts.
 
