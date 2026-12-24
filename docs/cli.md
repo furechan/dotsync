@@ -142,7 +142,12 @@ Set `include` on a mapping to copy regular files matching any listed pattern. Fo
 exclude = ["drafts", "*.tmp"]
 
 mappings = [
-  { src = "sops-vault", dest = ".local/share/sops-vault", include = ["*.sops.env", "*.sops.json"], readonly = true },
+  {
+    src = "sops-vault",
+    dest = ".local/share/sops-vault",
+    include = ["*.sops.env", "*.sops.json"],
+    readonly = true
+  },
   { src = "shared/*" },
 ]
 ```
