@@ -141,14 +141,10 @@ Set `include` on a mapping to copy regular files matching any listed pattern. Fo
 ```toml
 exclude = ["drafts", "*.tmp"]
 
-[[mappings]]
-src = "sops-vault"
-dest = ".local/share/sops-vault"
-include = ["*.sops.env", "*.sops.json"]
-readonly = true
-
-[[mappings]]
-src = "shared/*"
+mappings = [
+  { src = "sops-vault", dest = ".local/share/sops-vault", include = ["*.sops.env", "*.sops.json"], readonly = true },
+  { src = "shared/*" },
+]
 ```
 
 A pattern like `*.sops.env` matches filenames at any depth. A pattern like `keys/*.json` matches paths relative to the source root, or to each package root for `shared/*`. Dotsync searches inside directories even if their names do not match. Global `exclude` patterns always take precedence and can skip entire directories. Filename matching does not verify encryption.
