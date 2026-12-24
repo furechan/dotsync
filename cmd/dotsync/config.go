@@ -17,6 +17,7 @@ type mapping struct {
 	Src      string   `toml:"src"`
 	Dest     string   `toml:"dest"`
 	Tags     []string `toml:"tags"`
+	Include  []string `toml:"include"`
 	Readonly bool     `toml:"readonly"`
 }
 
@@ -24,6 +25,28 @@ type config struct {
 	Exclude  []string  `toml:"exclude"`
 	TagsFile *string   `toml:"tags_file"`
 	Mappings []mapping `toml:"mappings"`
+}
+
+func validatePatterns(field string, patterns []string) error {
+	for _, pattern := range patterns {
+		if _, err := filepath.Match(pattern, ""); err != nil || pattern == "" || filepath.IsAbs(pattern) {
+			return fmt.Errorf("invalid %s pattern %q", field, pattern)
+		}
+	}
+	return nil
+}
+
+func matchesAny(patterns []string, name, rel string) bool {
+	for _, pattern := range patterns {
+		candidate := name
+		if strings.Contains(pattern, "/") {
+			candidate = rel
+		}
+		if match, _ := filepath.Match(pattern, candidate); match {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *tree) discover(path string, request *planRequest) error {
@@ -35,10 +58,8 @@ func (t *tree) discover(path string, request *planRequest) error {
 	if err = toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&cfg); err != nil {
 		return err
 	}
-	for _, pattern := range cfg.Exclude {
-		if _, err := filepath.Match(pattern, ""); err != nil || pattern == "" || filepath.IsAbs(pattern) {
-			return fmt.Errorf("invalid exclude pattern %q", pattern)
-		}
+	if err := validatePatterns("exclude", cfg.Exclude); err != nil {
+		return err
 	}
 	selected := map[string]bool{}
 	if cfg.TagsFile != nil {
@@ -75,6 +96,12 @@ func (t *tree) discover(path string, request *planRequest) error {
 	for _, m := range cfg.Mappings {
 		if m.Src == "" {
 			return fmt.Errorf("mapping requires src")
+		}
+		if m.Include != nil && len(m.Include) == 0 {
+			return fmt.Errorf("mapping %q: include must contain at least one pattern", m.Src)
+		}
+		if err := validatePatterns("include", m.Include); err != nil {
+			return fmt.Errorf("mapping %q: %w", m.Src, err)
 		}
 		active := len(m.Tags) == 0
 		for _, tag := range m.Tags {
@@ -170,19 +197,11 @@ func (t *tree) walk(m mapping, exclude []string) error {
 		if err != nil {
 			return err
 		}
-		if path != m.Src {
-			for _, pattern := range exclude {
-				candidate := e.Name()
-				if strings.Contains(pattern, "/") {
-					candidate = rel
-				}
-				if match, _ := filepath.Match(pattern, candidate); match {
-					if e.IsDir() {
-						return filepath.SkipDir
-					}
-					return nil
-				}
+		if path != m.Src && matchesAny(exclude, e.Name(), rel) {
+			if e.IsDir() {
+				return filepath.SkipDir
 			}
+			return nil
 		}
 		if e.IsDir() {
 			// The mapping itself requires its destination even without files.
@@ -196,6 +215,9 @@ func (t *tree) walk(m mapping, exclude []string) error {
 			return fmt.Errorf("expected a real source directory: %s", path)
 		}
 		if !e.Type().IsRegular() {
+			return nil
+		}
+		if m.Include != nil && !matchesAny(m.Include, e.Name(), rel) {
 			return nil
 		}
 		info, err := e.Info()

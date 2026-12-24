@@ -128,11 +128,28 @@ There is no quoting or comment syntax. Remove any `#` comments from older files 
 
 ### Directory wildcards
 
-In v0.7.0 and later, use `src = "shared/*"` to deploy each immediate package directory into the same destination. For example, `shared/git/.gitconfig` and `shared/zsh/.zshrc` become `~/.gitconfig` and `~/.zshrc`. Dotsync applies `tags`, `dest` and `readonly` to each package. Exclusions start inside each package. The ledger records each concrete source path.
+In v0.7.0 and later, use `src = "shared/*"` to deploy each immediate package directory into the same destination. For example, `shared/git/.gitconfig` and `shared/zsh/.zshrc` become `~/.gitconfig` and `~/.zshrc`. Dotsync applies `tags`, `dest`, `include` and `readonly` to each package. Exclusions start inside each package. The ledger records each concrete source path.
 
 Only a final path component equal to `*` expands. Dotsync reads real directories in name order, skipping hidden package roots, symlinks and loose files. Dotfiles inside packages are included. An active wildcard without matches or with duplicate destination files fails before deployment. Inactive mappings skip discovery. A package that needs different options belongs outside the wildcard.
 
 Adding or removing a directory changes the deployment on the next install. Preview with `dotsync install -n` and review source changes with `dotsync diff --source`.
+
+### File selection
+
+Set `include` on a mapping to copy regular files matching any listed pattern. For example, this configuration selects two filename patterns from the vault and leaves the other mapping unfiltered.
+
+```toml
+exclude = ["drafts", "*.tmp"]
+
+mappings = [
+  { src = "sops-vault", dest = ".local/share/sops-vault", include = ["*.sops.env", "*.sops.json"], readonly = true },
+  { src = "shared/*" },
+]
+```
+
+A pattern like `*.sops.env` matches filenames at any depth. A pattern like `keys/*.json` matches paths relative to the source root, or to each package root for `shared/*`. Dotsync searches inside directories even if their names do not match. Global `exclude` patterns always take precedence and can skip entire directories. Filename matching does not verify encryption.
+
+Omit `include` to allow all regular files that pass exclusions. An explicit empty list is invalid. A valid list can match zero files. In that case dotsync still creates the mapped destination and treats previous copies as obsolete. Check `dotsync diff --source` and `dotsync install -n` before narrowing a mapping. Locally modified copies trigger conflicts.
 
 ### Exclusions
 
@@ -144,7 +161,7 @@ exclude = [".DS_Store", "*.zwc", ".zsh_history", "cache", "docs/*.tmp"]
 
 Patterns without a slash match file and directory names at any depth. Patterns with a slash match paths relative to each `src`. A matching directory skips its entire subtree. The source root itself is always included.
 
-Patterns use case-sensitive Go filepath globs. `*` and `?` stay within a single path component, and `[abc]` matches one listed character. There is no recursive `**` operator. Empty, absolute or malformed patterns stop the install.
+Both `include` and `exclude` use case-sensitive Go filepath globs. `*` and `?` stay within a single path component, and `[abc]` matches one listed character. There is no recursive `**` operator. Empty, absolute or malformed patterns stop the install.
 
 **Excluding a previously managed file makes its destination obsolete** unless another mapping supplies it. Preview with `dotsync install -n`. Unchanged copies are deleted and local edits trigger a conflict.
 
@@ -155,6 +172,7 @@ Patterns use case-sensitive Go filepath globs. `*` and `?` stay within a single 
 | `src` | Source directory or [directory wildcard](#directory-wildcards), relative to the config file or absolute | Required |
 | `dest` | Destination inside the selected home, relative to it or absolute | `"."` |
 | `tags` | Include this mapping if any listed tag is selected | `[]` (always included) |
+| `include` | [File patterns](#file-selection) for this mapping | All files passing global exclusions |
 | `readonly` | Remove all write bits from deployed files | `false` (preserve source permissions) |
 
 dotsync copies regular files recursively and skips source symlinks. It creates the mapped destination even for an empty source. Install rejects destinations inside the checkout or an active source directory, even with `--force`. Uninstall protects the checkout path recorded in the ledger.

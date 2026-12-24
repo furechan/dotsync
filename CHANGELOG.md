@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Select files per mapping with `include`. Global exclusions take precedence. Preview narrowed mappings with `dotsync install -n` to see obsolete copies and local conflicts.
+
 ## v0.7.0
 
 - Use `src = "shared/*"` to map all immediate, non-hidden package directories to a common destination. Each package inherits the mapping options. Loose files and symlinks are skipped.

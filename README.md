@@ -67,7 +67,7 @@ printf '%s\n' mac sops > dotsync.tags
 
 Each source directory mirrors the layout under `$HOME`. For example, `shared/git/.config/git/config` becomes `~/.config/git/config`. The SOPS mapping uses `dest` to put `config.yaml` in `~/.config/sops/`.
 
-The optional [exclude patterns](docs/cli.md#exclusions) apply to all mappings. Preview changes before excluding previously installed files because dotsync cleans up obsolete copies.
+Use [`include`](docs/cli.md#file-selection) on a mapping to select files, for example `{ src = "optional/sops", dest = ".config/sops", include = ["*.yaml"] }`. Global [exclusions](docs/cli.md#exclusions) take precedence. Preview filter changes with `dotsync install -n` because dotsync cleans up obsolete copies.
 
 ### Preview and apply
 
