@@ -105,9 +105,9 @@ Use a TOML document with a required `mappings` array. Unknown fields are rejecte
 tags_file = "dotsync.tags" # optional
 
 mappings = [
-  { src = "shared/git" },
+  { src = "shared/*" },
   { src = "mac/aws", tags = ["mac"], readonly = true },
-  { src = "shared/sops", dest = ".config/sops", tags = ["sops"] },
+  { src = "optional/sops", dest = ".config/sops", tags = ["sops"] },
 ]
 ```
 
@@ -125,6 +125,14 @@ Separate tags with whitespace. Writing `mac sops` on one line selects the same t
 There is no quoting or comment syntax. Remove any `#` comments from older files before upgrading. Commas separate tags only on the command line.
 
 **Use either `tags_file` or `--tags`.** Declaring `tags_file` makes any `--tags` or `-t` argument an error, even with an empty file. Without `tags_file`, repeated CLI tag lists combine. The ledger records the effective selection for diagnostics. Each install computes it afresh. Removing a tag can delete managed files.
+
+### Directory wildcards
+
+In v0.7.0 and later, use `src = "shared/*"` to deploy each immediate package directory into the same destination. For example, `shared/git/.gitconfig` and `shared/zsh/.zshrc` become `~/.gitconfig` and `~/.zshrc`. Dotsync applies `tags`, `dest` and `readonly` to each package. Exclusions start inside each package. The ledger records each concrete source path.
+
+Only a final path component equal to `*` expands. Dotsync reads real directories in name order, skipping hidden package roots, symlinks and loose files. Dotfiles inside packages are included. An active wildcard without matches or with duplicate destination files fails before deployment. Inactive mappings skip discovery. A package that needs different options belongs outside the wildcard.
+
+Adding or removing a directory changes the deployment on the next install. Preview with `dotsync install -n` and review source changes with `dotsync diff --source`.
 
 ### Exclusions
 
@@ -144,7 +152,7 @@ Patterns use case-sensitive Go filepath globs. `*` and `?` stay within a single 
 
 | Field | Meaning | Default |
 | --- | --- | --- |
-| `src` | Source directory, relative to the config file or absolute | Required |
+| `src` | Source directory or [directory wildcard](#directory-wildcards), relative to the config file or absolute | Required |
 | `dest` | Destination inside the selected home, relative to it or absolute | `"."` |
 | `tags` | Include this mapping if any listed tag is selected | `[]` (always included) |
 | `readonly` | Remove all write bits from deployed files | `false` (preserve source permissions) |

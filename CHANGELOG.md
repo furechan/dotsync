@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.0
+
+- Use `src = "shared/*"` to map all immediate, non-hidden package directories to a common destination. Each package inherits the mapping options. Loose files and symlinks are skipped.
+- Active wildcards that match no directories stop planning. Duplicate targets remain errors. Existing explicit mappings keep working.
+
 ## v0.6.0
 
 ### Upgrading from v0.5.0

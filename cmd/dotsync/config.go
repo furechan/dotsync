@@ -96,6 +96,10 @@ func (t *tree) discover(path string, request *planRequest) error {
 		if !filepath.IsAbs(m.Dest) {
 			m.Dest = filepath.Join(t.home, m.Dest)
 		}
+		wildcard := filepath.Base(m.Src) == "*"
+		if wildcard {
+			m.Src = filepath.Dir(m.Src)
+		}
 		source, err := filepath.EvalSymlinks(m.Src)
 		if err != nil {
 			return err
@@ -103,7 +107,12 @@ func (t *tree) discover(path string, request *planRequest) error {
 		if rel, err := filepath.Rel(request.directory, source); err != nil || !filepath.IsLocal(rel) {
 			t.protected = append(t.protected, source)
 		}
-		if err = t.walk(m, cfg.Exclude); err != nil {
+		if wildcard {
+			err = t.walkPackages(m, cfg.Exclude)
+		} else {
+			err = t.walk(m, cfg.Exclude)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -117,6 +126,37 @@ func (t *tree) discover(path string, request *planRequest) error {
 	sort.Strings(request.effectiveTags)
 	if !hasActive {
 		return fmt.Errorf("no active mappings")
+	}
+	return nil
+}
+
+// A terminal * maps each package's contents directly into the same destination.
+func (t *tree) walkPackages(m mapping, exclude []string) error {
+	info, err := os.Lstat(m.Src)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("expected a real source directory: %s", m.Src)
+	}
+	entries, err := os.ReadDir(m.Src)
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		found = true
+		child := m
+		child.Src = filepath.Join(m.Src, entry.Name())
+		if err := t.walk(child, exclude); err != nil {
+			return err
+		}
+	}
+	if !found {
+		return fmt.Errorf("no package directories matched %s", filepath.Join(m.Src, "*"))
 	}
 	return nil
 }

@@ -27,10 +27,12 @@ Create `dotsync.toml` in your dotfiles checkout. Run the commands there or pass 
 
 ```toml
 mappings = [
-  { src = "shared/git" },
+  { src = "shared/*" },
   { src = "mac/ssh", tags = ["mac"] },
 ]
 ```
+
+Each [directory wildcard](cli.md#directory-wildcards) maps the contents of immediate package directories into the destination.
 
 For a per-machine selection, add `tags_file = "dotsync.tags"` above `mappings` and create a whitespace-separated tag file without comments. For example, `printf '%s\n' mac > dotsync.tags` selects the Mac mappings. Omit `--tags mac` from the commands below when using `tags_file`. See [configuration](cli.md#configuration).
 
@@ -65,12 +67,12 @@ This previews cleanup across all tags in your home. If you installed with `--hom
 For a bootstrap script, pass the desired binary version to the installer.
 
 ```sh
-curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.6.0
+curl -fsSL https://furechan.github.io/dotsync/install.sh | sh -s -- v0.7.0
 ```
 
 To pin the installer too, use the script from the same release.
 
 ```sh
-curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.6.0/docs/install.sh
-sh install-release.sh v0.6.0
+curl -fsSLo install-release.sh https://raw.githubusercontent.com/furechan/dotsync/v0.7.0/docs/install.sh
+sh install-release.sh v0.7.0
 ```

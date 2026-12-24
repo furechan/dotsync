@@ -29,8 +29,8 @@ Git and Zsh go on every machine. Mac and Orb use different AWS settings. SOPS is
 │   │   └── .config/git/
 │   │       ├── config
 │   │       └── ignore
-│   ├── zsh/.zshenv
-│   └── sops/config.yaml
+│   └── zsh/.zshenv
+├── optional/sops/config.yaml
 ├── mac/
 │   ├── aws/.aws/config
 │   └── ssh/.ssh/config
@@ -38,7 +38,7 @@ Git and Zsh go on every machine. Mac and Orb use different AWS settings. SOPS is
     └── aws/.aws/config
 ```
 
-Save this as `~/dotfiles/dotsync.toml` alongside the three source directories.
+Save this as `~/dotfiles/dotsync.toml` alongside the source directories.
 
 ```toml
 tags_file = "dotsync.tags"
@@ -46,9 +46,8 @@ exclude = [".DS_Store", "*.zwc", ".zsh_history"]
 
 mappings = [
   # All hosts
-  { src = "shared/git" },
-  { src = "shared/zsh" },
-  { src = "shared/sops", dest = ".config/sops", tags = ["sops"] },
+  { src = "shared/*" },
+  { src = "optional/sops", dest = ".config/sops", tags = ["sops"] },
 
   # Host-specific files
   { src = "mac/aws", tags = ["mac"], readonly = true },
@@ -63,6 +62,8 @@ Create `dotsync.tags` alongside `dotsync.toml` and add it to `.gitignore` for a 
 cd ~/dotfiles
 printf '%s\n' mac sops > dotsync.tags
 ```
+
+`shared/*` expands to one mapping per immediate, non-hidden package directory, here `shared/git` and `shared/zsh`. Keep packages with separate tags or destinations outside the wildcard. See [directory wildcards](docs/cli.md#directory-wildcards).
 
 Each source directory mirrors the layout under `$HOME`. For example, `shared/git/.config/git/config` becomes `~/.config/git/config`. The SOPS mapping uses `dest` to put `config.yaml` in `~/.config/sops/`.
 
