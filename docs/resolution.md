@@ -5,19 +5,68 @@ title: Resolving conflicts · dotsync
 
 # Resolving conflicts
 
-Use this workflow when a strict install stops. Inspect the whole plan, decide what to keep for each path, then preview the entire deployment again. Start with read-only commands. Get the user's decision when the intended contents or the consequences of deletion are unclear.
-
-## 1. Capture the plan
-
-Run from the checkout. Use the same `--home`, checkout and tag selection as the intended installation. If the config declares `tags_file`, omit `--tags`. A different selection can propose deletions.
+A strict install that stops at a conflict has written nothing. First check which version you want to keep. Run these from your checkout with the same home and tag selection you used for the install.
 
 ```sh
-dotsync install -n --json
+dotsync diff
+dotsync diff --source
+dotsync install -n
 ```
 
-Capture stdout, stderr and the exit status separately. This preview exits 0 with no unresolved conflicts, 2 with conflicts, or 1 on error. **Exit 0 can still include copies, replacements, deletions and pending overrides.** On error, read stderr first. Invalid configuration, for example, can stop planning before JSON exists.
+The first diff shows your local edits. The second shows incoming changes. Both start from the last installed version. The preview shows what would happen if you approved the change. **Look for `REPLACE` or `DELETE` before approving anything.**
 
-For a compact view, apply this jq filter to the JSON array. It includes pending approvals and planned removals so they stay visible even when strict mode would proceed.
+## Keep a local edit
+
+Suppose you added `editor = vim` to the installed `.gitconfig` and want that setting on your other machines. First check where `adopt` would write. It uses the source path from the last install, even if you have moved the mapping since then.
+
+```sh
+dotsync adopt -n ~/.gitconfig
+```
+
+If the source path is correct, copy your edit into the checkout and review it.
+
+```sh
+dotsync adopt ~/.gitconfig
+git diff
+dotsync install -n
+```
+
+If the contents and permissions now agree, expect `FAST-FORWARD`. The next install records the new version without rewriting your file. Adopt itself leaves the ledger unchanged.
+
+## Choose another outcome
+
+Each file command below supports `-n` for a preview. Substitute the destination shown in your plan.
+
+| What you want | What to do |
+| --- | --- |
+| Discard local edits and return to the last install | `dotsync restore ~/.gitconfig` restores contents and permissions. A later install may bring newer changes. |
+| Keep the contents and reset permissions | `dotsync restore --mode ~/.gitconfig` |
+| Keep the permissions and reset contents | `dotsync restore --content ~/.gitconfig` |
+| Let the next install replace or delete this file once | `dotsync override ~/.gitconfig` then check `dotsync install -n`. The approval can still apply if you change tags or sources. |
+| Keep an obsolete file outside dotsync | `dotsync forget ~/.gitconfig` drops the snapshot. Remove it from the selection too, or the next install will request it again. |
+| Review several conflicts in one pass | `dotsync install -i` asks about each one before writing. Press Enter to skip a file. |
+
+**If both sides changed**, merge the edits manually. `adopt --force` overwrites divergent source contents. `install --force` approves all resolvable conflicts, including deletions.
+
+**If the file was read-only**, adopting your edits can leave a permission conflict. Check whether the last installed permissions are still correct. If they are, use `restore --mode` to keep the new contents.
+
+## Resolve a blocked path
+
+For an unmanaged file, compare the existing copy with the proposed source and save anything you need before approving replacement. An exact match, including permissions, becomes managed on install and can be removed later.
+
+For a blocker, inspect the parent directories first. A linked parent, insufficient access or a nonempty directory in the way of a file can [stop every mode](behavior.md#what-stops-a-sync). Fix the underlying problem and preview again.
+
+## Verify the result
+
+Check `dotsync override --list` for pending approvals. Revoke an unwanted one with `dotsync override --clear ~/.gitconfig`. Preview the full selection again, including deletions. When the plan looks right, run the install with the same arguments and check `dotsync status`.
+
+If execution failed after it started, some changes may already be in place. [Preview again before retrying](cli.md#recovery).
+
+## Diagnose conflicts with JSON
+
+For scripts and agents, start with `dotsync install -n --json`. Capture stdout, stderr and exit status separately. Exit `2` means the preview found conflicts. Exit `1` can mean planning failed before producing JSON. Exit `0` can still include deletions and pending approvals.
+
+Apply this jq filter to the plan to see conflicts and deletions.
 
 ```jq
 .[] | select((.conflicts | length) > 0 or .action == "DELETE")
@@ -25,8 +74,6 @@ For a compact view, apply this jq filter to the JSON array. It includes pending 
 ```
 
 Use the [JSON fields](cli.md#json-output) for decisions. The singular `conflict` string is for people. An absent `override` means there is no matching approval. A matching approval keeps the original reasons in `conflicts`.
-
-## 2. Identify what changed
 
 Compare each side with `owned`, the last deployment. `desired` includes the selected source path and permissions after applying `readonly`. `actual` describes the destination. A missing object has an empty `kind`. JSON modes are numeric, so decimal 420 means octal 0644.
 
@@ -40,62 +87,4 @@ Compare each side with `owned`, the last deployment. `desired` includes the sele
 
 A null flag means the comparison is unavailable. Local reports and uninstall do not inspect the source. A blocked parent can hide the destination. Never treat null as false.
 
-```sh
-dotsync status --json
-dotsync diff --json
-dotsync diff --source --json
-```
-
-`status` lists managed paths. `diff` compares deployed bytes with local bytes. `diff --source` compares the same deployed bytes with the selected sources. Use the same tags and checkout as the preview. Only the install plan shows how the two sides reconcile. These read-only reports exit 2 on differences. Diffs may contain secrets. Keep them local and inspect only the relevant entries. For missing or abbreviated diffs, check object types, digests, modes and `detail`.
-
-## 3. Choose a resolution per file
-
-Use the absolute destination from `path`. Each file command supports `-n` for preview. Run only the operation that matches the decision.
-
-| Finding or intent | Next step |
-| --- | --- |
-| `BLOCK` or `CONFLICT` action | Investigate the parent, access, directory contents or object type first. Neither force nor override bypasses a blocker. |
-| `unmanaged` | Compare the existing file with the proposed source. Preserve anything needed before replacement. An identical file with matching permissions becomes managed automatically. |
-| Keep local edits in the checkout | Preview `dotsync adopt -n "$path"`. Verify the recorded source, then use `dotsync adopt "$path"` and review the source diff. |
-| Both sides edited | Merge deliberately. Review the combined content and deployed mode. If both sides now agree, install will fast-forward. |
-| Discard local edits | `dotsync restore "$path"` restores the last deployed contents and mode. A subsequent install may apply newer source changes. |
-| Keep only the local contents | `dotsync restore --mode "$path"` restores the recorded mode. Review any remaining content change. |
-| Keep only the local mode | `dotsync restore --content "$path"` restores the recorded bytes. Review any remaining mode change. |
-| Allow the next install to overwrite local changes | `dotsync override "$path"` approves the observed local state once. Source and tag changes can switch a replacement to a deletion. Verify the action with `install -n`. |
-| Keep an obsolete file outside dotsync | `dotsync forget "$path"` removes ownership and the snapshot. Confirm the file is no longer requested. |
-| `FAST-FORWARD` | Review ownership. Installing records the matching file without rewriting it. It then becomes eligible for cleanup. |
-
-**Adoption uses the recorded source path**, even if mappings have moved. Compare `owned.source` with `desired.source` before writing. Other destinations can share that source. If source contents diverged, review or merge them before considering `adopt --force`. It overwrites the existing source contents. Never use a blanket `install --force` to resolve a single path.
-
-## 4. Example with a read-only mapping
-
-Suppose the ledger has A at 0444. The source still contains A at 0644 and the deployed copy now contains B at 0644. The user wants B in the checkout and the deployed copy should remain read-only.
-
-```sh
-path="$HOME/.zshrc"
-dotsync adopt -n "$path"
-dotsync adopt "$path"
-git diff
-dotsync install -n --json
-```
-
-After adoption, both sides contain B. The conflict can still list `content` and `mode` because both differ from the ledger. Compare `actual.digest` with `desired.digest` to confirm that the contents now agree. Verify that the recorded mode is still the desired mode, then run the following.
-
-```sh
-dotsync restore --mode "$path"
-dotsync install -n --json
-```
-
-Expect `FAST-FORWARD`. A full restore at this point would discard the local edit.
-
-## 5. Verify and apply
-
-Inspect `dotsync override --list` and remove any unwanted approval with `dotsync override --clear "$path"`. Review the full preview again, including deletions and changes to other paths. Only apply the deployment when authorized.
-
-```sh
-dotsync install
-dotsync status --json
-dotsync install -n --json
-```
-
-Check for a clean status and no unexpected actions in the final preview. If execution failed, inspect stderr and any JSON `result` and `error` fields. An aborted plan wrote nothing. A failed operation can leave earlier changes in place. Rebuild the plan before retrying.
+Inspect `dotsync diff --json` and `dotsync diff --source --json` locally. Diffs may contain secrets. When a hunk is missing, check the digests, modes, types and `detail`. Before adopting, compare `owned.source` with `desired.source`. Ask the user before writing if the intended contents or consequences of deletion are unclear.

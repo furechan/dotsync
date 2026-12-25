@@ -6,7 +6,7 @@ title: dotsync · Dotfiles for macOS and Linux
 <div class="hero">
 <p class="eyebrow">Command-line tool for macOS &amp; Linux</p>
 <h1>Sync your dotfiles.</h1>
-<p class="lead">Copy files from your checkout into your home directory. Preview changes and review conflicts before applying them.</p>
+<p class="lead">Install independent copies from your checkout. Preview changes before you sync. Local edits stay in your home until you choose to copy them back.</p>
 </div>
 
 <div class="terminal">
@@ -15,52 +15,63 @@ title: dotsync · Dotfiles for macOS and Linux
 </div>
 <p class="meta"><a href="https://github.com/furechan/dotsync/blob/main/docs/install.sh">Inspect the script</a> &nbsp;·&nbsp; <a href="https://github.com/furechan/dotsync/releases/latest">Download binaries</a></p>
 
-The installer verifies the binary’s SHA-256 checksum and places it in `~/.local/bin`. It supports macOS arm64 and Linux arm64 or amd64. Add that directory to your `PATH` to run `dotsync`.
-
-**Upgrading from v0.5.0?** Remove `#` comments from tag files. Replace `install --diff` with `diff --source` to compare the checkout with the last deployment. Use `install --dry-run` to preview actions and conflicts.
-
-**Upgrading from v0.3.0?** Convert your JSON mappings to `dotsync.toml` and run the first install from the original checkout. See the [migration guide](cli.md#upgrading-from-v030).
+The installer checks the download and puts `dotsync` in `~/.local/bin`. Add that directory to your `PATH`. Supported platforms are macOS arm64 and Linux arm64 or amd64.
 
 ## Try a sync
 
-Create `dotsync.toml` in your dotfiles checkout. Run the commands there or pass the checkout directory after the options.
-
-```toml
-mappings = [
-  { src = "shared/*" },
-  { src = "mac/ssh", tags = ["mac"] },
-]
-```
-
-Each [directory wildcard](cli.md#directory-wildcards) maps the contents of immediate package directories into the destination.
-
-For a per-machine selection, add `tags_file = "dotsync.tags"` above `mappings` and create a whitespace-separated tag file without comments. For example, `printf '%s\n' mac > dotsync.tags` selects the Mac mappings. Omit `--tags mac` from the commands below when using `tags_file`. See [configuration](cli.md#configuration).
-
-| Source in your checkout | Destination | When |
-| --- | --- | --- |
-| `shared/git/.config/git/config` | `~/.config/git/config` | Always |
-| `mac/ssh/.ssh/config` | `~/.ssh/config` | With `mac` |
-
-Each home is bound to one checkout. The ledger saves plaintext copies of deployed files. **Include every tag you want to keep.** Dropping a tag can delete files. Review the preview before running the second command.
+This example uses a temporary checkout and an empty home. It leaves your own dotfiles alone. Run the commands in the same shell.
 
 ```sh
-dotsync install --dry-run --tags mac
-dotsync install --tags mac
+demo=$(mktemp -d)
+mkdir -p "$demo/repo/git" "$demo/home"
+printf '%s\n' '[core]' > "$demo/repo/git/.gitconfig"
+printf '%s\n' 'mappings = [{ src = "git" }]' > "$demo/repo/dotsync.toml"
 ```
 
-[See the complete example](https://github.com/furechan/dotsync#example-dotfiles-checkout) · [Read the CLI reference](cli.md)
-
-## Review changes
-
-Use `dotsync status` to list local changes and `dotsync diff` to see the edits. Use `dotsync diff --source --tags mac` to compare the selected sources with the last deployment. Preview actions and conflicts with `dotsync install -n --tags mac`. The [read-only reports](cli.md#read-only-reports) `status`, `diff` and `diff --source` exit with 2 for differences. A dry run exits with 2 for unresolved conflicts. It can exit with 0 even when it proposes changes. See [Resolving conflicts](resolution.md) for a step-by-step workflow.
-
-## Preview removal
+Preview the install. Look for `COPY` beside `.gitconfig`. No files have been installed yet.
 
 ```sh
-dotsync uninstall --dry-run
+dotsync install -n --home "$demo/home" "$demo/repo"
 ```
 
-This previews cleanup across all tags in your home. If you installed with `--home DIR`, supply the same directory here. See [how removal handles local edits](behavior.md#uninstalling-managed-files) before applying the plan.
+Apply the change, then repeat the preview with verbose output. This time you should see `KEEP`.
+
+```sh
+dotsync install --home "$demo/home" "$demo/repo"
+dotsync install -n -v --home "$demo/home" "$demo/repo"
+```
+
+## See a local edit
+
+Change just the installed copy and compare it with the last install.
+
+```sh
+printf '%s\n' '    editor = vim' >> "$demo/home/.gitconfig"
+dotsync diff --home "$demo/home"
+dotsync install -n --home "$demo/home" "$demo/repo"
+```
+
+The diff shows the new line. The preview reports a conflict because installing the checkout version would erase your edit. Both commands return exit code `2` in this example.
+
+## Keep the edit
+
+Use `adopt` to copy the edit back into the temporary checkout. Preview the path first, then check the next install.
+
+```sh
+dotsync adopt -n --home "$demo/home" "$demo/home/.gitconfig"
+dotsync adopt --home "$demo/home" "$demo/home/.gitconfig"
+dotsync install -n --home "$demo/home" "$demo/repo"
+```
+
+Look for `FAST-FORWARD`. Both files now match, so the next install can record the change without rewriting the copy. [Resolving conflicts](resolution.md) covers other choices, including discarding an edit.
+
+## Use your own checkout
+
+Start with the [example checkout](https://github.com/furechan/dotsync#example-dotfiles-checkout) or [write your own mappings](configuration.md). Run `dotsync install -n` from that directory to preview changes to your real home.
+
+**Check every deletion.** Each install covers your entire selection. Removing a tag or narrowing a mapping can remove previously installed files. The ledger stores plaintext copies of managed files.
+
+[CLI reference](cli.md) · [Upgrade notes](cli.md#upgrading)
 
 ## Pin a release
 

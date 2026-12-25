@@ -3,7 +3,7 @@ layout: default
 title: Behavior · dotsync
 ---
 
-# Behavior
+# Reading a sync preview
 
 Run `dotsync install --dry-run --verbose` to see every decision, including unchanged paths. Add the same tags and `--home` you plan to use for the sync.
 
@@ -87,4 +87,4 @@ A symlink at a requested file path can be replaced with approval. Its target sta
 
 Even `--force` cannot bypass a linked parent, insufficient directory access, a special file such as a socket, or an unsafe type change. Resolve the blocking path and preview again.
 
-See the [CLI reference](cli.md#conflict-modes) for conflict options and [Design](design.md) for how dotsync checks and applies a plan.
+See [Resolving conflicts](resolution.md) for help choosing which edits to keep.

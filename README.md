@@ -1,6 +1,8 @@
 # dotsync
 
-Copy dotfiles from a checkout into your home directory. Each installed file is independent, so editing it leaves the checkout untouched. dotsync tracks the files it installs and stops before writing if it detects a conflict.
+dotsync copies dotfiles from a Git checkout into your home directory. Edit the installed files freely. Your checkout stays unchanged until you explicitly copy an edit back with `dotsync adopt`.
+
+Before each install, dotsync compares your checkout and home with the last installed version. By default, a conflict stops the entire install before anything is written.
 
 ## Install
 
@@ -8,17 +10,15 @@ Copy dotfiles from a checkout into your home directory. Each installed file is i
 curl -fsSL https://furechan.github.io/dotsync/install.sh | sh
 ```
 
-The [installer](docs/install.sh) downloads the latest binary from [GitHub Releases](https://github.com/furechan/dotsync/releases/latest), verifies its checksum and installs it in `~/.local/bin`. Add that directory to your `PATH`.
+The [installer](docs/install.sh) downloads the latest [GitHub release](https://github.com/furechan/dotsync/releases/latest), checks its SHA-256 digest and installs `~/.local/bin/dotsync`. Make sure `~/.local/bin` is on your `PATH`.
 
-On macOS arm64 and Linux arm64 or amd64, the installer requires `curl` and either `sha256sum` or `shasum`. [Pin a release](docs/index.md#pin-a-release).
+Supports macOS arm64 and Linux arm64 or amd64. Requires `curl` and either `sha256sum` or `shasum`.
 
-**Upgrading from v0.5.0?** Remove `#` comments from tag files. Replace `install --diff` with `diff --source` to compare the checkout with the last deployment. Use `install --dry-run` to preview actions and conflicts.
-
-**Upgrading from v0.3.0?** Convert your JSON mappings to `dotsync.toml` and run the first install from the original checkout. See the [migration guide](docs/cli.md#upgrading-from-v030).
+[Try a sync in a temporary home](https://furechan.github.io/dotsync/#try-a-sync) · [Pin a version](docs/index.md#pin-a-release) · [Upgrade notes](docs/cli.md#upgrading)
 
 ## Example dotfiles checkout
 
-Git and Zsh go on every machine. Mac and Orb use different AWS settings. SOPS is optional.
+Suppose every machine needs Git and Zsh settings. Your Mac and OrbStack VM use different AWS configurations, and only the Mac needs SSH and SOPS.
 
 ```text
 ~/dotfiles/
@@ -56,122 +56,95 @@ mappings = [
 ]
 ```
 
-Create `dotsync.tags` alongside `dotsync.toml` and add it to `.gitignore` for a shared checkout. Separate tags with whitespace and omit comments. This Mac example writes one tag per line. To use `--tags` instead, remove the `tags_file` setting.
+<details>
+<summary>Show the same configuration using [[mappings]] tables</summary>
 
-```sh
-cd ~/dotfiles
-printf '%s\n' mac sops > dotsync.tags
+```toml
+tags_file = "dotsync.tags"
+exclude = [".DS_Store", "*.zwc", ".zsh_history"]
+
+# All hosts
+[[mappings]]
+src = "shared/*"
+
+[[mappings]]
+src = "optional/sops"
+dest = ".config/sops"
+tags = ["sops"]
+
+# Host-specific files
+[[mappings]]
+src = "mac/aws"
+tags = ["mac"]
+readonly = true
+
+[[mappings]]
+src = "mac/ssh"
+tags = ["mac"]
+
+[[mappings]]
+src = "orb/aws"
+tags = ["orb"]
+readonly = true
 ```
 
-`shared/*` expands to one mapping per immediate, non-hidden package directory, here `shared/git` and `shared/zsh`. Keep packages with separate tags or destinations outside the wildcard. See [directory wildcards](docs/cli.md#directory-wildcards).
+</details>
 
-Each source directory mirrors the layout under `$HOME`. For example, `shared/git/.config/git/config` becomes `~/.config/git/config`. The SOPS mapping uses `dest` to put `config.yaml` in `~/.config/sops/`.
+Each mapping copies the **contents** of a directory. `shared/*` treats `git` and `zsh` as separate packages, so `shared/zsh/.zshenv` lands at `~/.zshenv`. The SOPS mapping puts `config.yaml` under `~/.config/sops/`.
 
-Use [`include`](docs/cli.md#file-selection) on a mapping to select files, for example `{ src = "optional/sops", dest = ".config/sops", include = ["*.yaml"] }`. Global [exclusions](docs/cli.md#exclusions) take precedence. Preview filter changes with `dotsync install -n` because dotsync cleans up obsolete copies.
+### Choose files for this machine
+
+Keep `dotsync.tags` out of Git so each machine can have its own selection. On the Mac, put these two lines in `~/dotfiles/dotsync.tags`.
+
+```text
+mac
+sops
+```
+
+On the VM, use a single line containing `orb`. Choose only one of `mac` and `orb` because both supply `~/.aws/config`. Untagged mappings always apply.
 
 ### Preview and apply
-
-Run `dotsync install` inside the checkout or pass its directory after the options, as in `dotsync install ~/dotfiles`. The command looks for `dotsync.toml` directly there. Running `dotsync` alone prints help.
-
-**Each run defines the whole installation.** Dropping a tag can delete files. Keep the checkout separate from the files you deploy.
 
 ```sh
 cd ~/dotfiles
 dotsync install --dry-run
 ```
 
-Review the preview, especially deletions. To install Git, Zsh, Mac’s read-only AWS config, SSH and SOPS, run the same command without `--dry-run`.
+**Each install replaces the previous selection.** Review `DELETE` entries before proceeding. For example, removing `sops` from the tag file schedules the previously installed SOPS config for deletion. A `FAST-FORWARD` means dotsync will start tracking an already matching file without rewriting it.
+
+To apply the plan, run the command again without `--dry-run`.
 
 ```sh
 dotsync install
 ```
 
-**Strict mode is the default.** A planning conflict stops the whole install and prints the conflicting paths. Review actions with `dotsync install --dry-run` or use `dotsync install --interactive` to decide file by file. For automation, see [JSON diagnostics](docs/cli.md#json-output).
-
-On Orb, put `orb` in `dotsync.tags` and run `dotsync install` for Git, Zsh and Orb’s AWS config. Choose only one of `mac` and `orb` because both supply `~/.aws/config`.
-
-## Resolve one file
-
-Suppose you edited the installed `~/.zshenv` and want the checkout version back. From the checkout, inspect the proposed change first.
-
-```sh
-dotsync diff
-dotsync diff --source
-dotsync install -n
-```
-
-If the preview shows a `REPLACE` conflict for `~/.zshenv` and you want to discard its local edits, approve just that path. Skip this step on a clean install.
-
-```sh
-dotsync override ~/.zshenv
-dotsync install -n
-dotsync install
-```
-
-`override` checks the local path against the ledger without reading configuration or tags. **The next install can replace or delete that path**, even if the source or mappings change after approval. Preview the install to verify the action. Other conflicts still stop a strict install.
-
-All [file commands](docs/cli.md#file-commands) resolve relative paths from the current working directory. They use the ledger without reading configuration or tags.
-
-| Command | Effect |
-| --- | --- |
-| `dotsync restore ~/.zshenv` | Discard local edits and restore deployed contents and permissions |
-| `dotsync restore --mode ~/.zshenv` | Restore deployed permissions and keep local contents |
-| `dotsync restore --content ~/.zshenv` | Restore deployed contents and keep local permissions |
-| `dotsync adopt ~/.zshenv` | Copy local contents back to the recorded source, preserving source permissions |
-| `dotsync forget ~/.zshenv` | Remove ownership and the snapshot while leaving the file untouched |
-
-**Only `adopt` writes to the source.** Preview the recorded path with `dotsync adopt -n ~/.zshenv`. Review the change in Git and run `dotsync install` to update the ledger.
-
-When a regular file matches both desired contents and permissions but the ledger entry is missing or out of date, install reports `FAST-FORWARD` and records it without rewriting it. A fully synchronized file reports `KEEP` in verbose mode. This includes unmanaged files, which then become eligible for cleanup and uninstall.
-
-## Try it in a disposable home
-
-From the same checkout, install into an empty directory and verify the next preview shows `KEEP`.
-
-```sh
-demo=$(mktemp -d)
-dotsync install --home "$demo"
-dotsync install --home "$demo" --dry-run --verbose
-```
+Each home uses one checkout. The private ledger in `~/.local/state/dotsync/` stores the last installed contents in plaintext. Protect its backups as you would the files themselves.
 
 ## Check for changes
 
-Use the same disposable home for these [read-only reports](docs/cli.md#read-only-reports).
-
-```sh
-dotsync status --home "$demo"
-dotsync diff --home "$demo"
-dotsync diff --source --home "$demo"
-```
-
-Both diffs use the last deployment as their starting point. Like `install`, `diff --source` defaults to the current directory and accepts a checkout path and tags. Plain `diff` works without the checkout. **The ledger stores plaintext copies of managed files.**
-
-| Command | Question |
+| What do you want to know? | Command |
 | --- | --- |
-| `dotsync status` | Which installed paths changed locally? |
-| `dotsync diff` | What did I edit locally? |
-| `dotsync diff --source` | What changed in the selected sources since deployment? |
-| `dotsync install --dry-run` | What would dotsync do, and which paths conflict? |
+| Which installed files changed? | `dotsync status` |
+| What did I edit locally? | `dotsync diff` |
+| What changed in the checkout? | `dotsync diff --source` |
+| What would the next install do? | `dotsync install -n` |
 
-For either diff, redirect stdout to save a [unified text patch](docs/cli.md#read-only-reports). Diagnostics go to stderr. `status` and both diffs return 2 for differences, 0 when clean and 1 for errors. A dry run returns 2 for unresolved conflicts and can return 0 even when it proposes changes.
+Run the last two commands from the checkout or pass its path after the options. If an install stops, [resolve the conflicting files](docs/resolution.md) and preview again.
 
 ## Remove managed files
 
-Preview removal in the same disposable home, then apply it.
-
 ```sh
-dotsync uninstall --home "$demo" --dry-run
-dotsync uninstall --home "$demo"
+dotsync uninstall -n
 ```
 
-Uninstall before switching to a different source directory. Without `--home`, this targets **all files dotsync manages in your own home**. Uninstall reads the ownership ledger and needs no checkout, config or tags. It stops on local edits by default. Use `--interactive` to review deletions individually. See [uninstall options](docs/cli.md#uninstall).
+Review the plan before running `dotsync uninstall`. It covers **all managed paths across all tags**. Local edits stop removal by default. The checkout and dotsync executable stay in place.
 
 ## Documentation
 
-- [Resolving conflicts](docs/resolution.md) for agents and interactive troubleshooting
-- [CLI reference](docs/cli.md) for flags, configuration and scripting
-- [Behavior](docs/behavior.md) for conflicts, ownership and cleanup
-- [Design](docs/design.md) for planning, file replacement and recovery
+- [Configuration](docs/configuration.md) covers mappings, tags and file filters.
+- [CLI reference](docs/cli.md) lists commands, options, JSON fields and exit codes.
+- [Behavior](docs/behavior.md) explains preview actions and ownership.
+- [Design](docs/design.md) describes the ledger and how interrupted installs recover.
 
 ## Builds
 

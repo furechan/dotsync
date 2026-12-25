@@ -52,9 +52,7 @@ The installation row stores the canonical checkout directory, sorted effective t
 
 [Schema 3](https://github.com/furechan/dotsync/blob/main/cmd/dotsync/ledger_v3.sql) stores one pending override per destination separately from ownership so even an unmanaged path can be approved. The row records the destination path and a fingerprint of its ledger entry and current local state. Only install computes the desired state and decides whether to apply the override. SQLite triggers consume the override in the same statement that writes or deletes the ownership record.
 
-**Schema migration.** A writer upgrades schema 1 or 2 to 3 transactionally. Earlier binaries cannot open the upgraded ledger. Old rows initially have no content snapshot. The next install backfills verified unchanged files. For a new or replaced file the same verified bytes supply staging and the ledger. The snapshot and file metadata are committed in one statement. Dotsync buffers one source file at a time for publication.
-
-**Version compatibility.** v0.1.0 uses `state.db`. Version 0.2.0 reads that file in place during previews and renames it to `ledger.db` when opening the writer. It stops if both exist. Avoid running v0.1.0 on a migrated home because it cannot see the renamed ledger.
+For new and replaced files, dotsync buffers one source file at a time. The same verified bytes supply staging and the ledger. One statement commits the snapshot and file metadata. See [Upgrading](cli.md#upgrading) for schema compatibility.
 
 ## Parent directory checks
 

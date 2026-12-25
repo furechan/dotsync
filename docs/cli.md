@@ -5,206 +5,100 @@ title: CLI reference · dotsync
 
 # CLI reference
 
-**Upgrading from v0.3.0?** Convert your JSON mappings to `dotsync.toml` and run the first install from the original checkout. See [Upgrading from v0.3.0](#upgrading-from-v030).
+Place options before paths. Run `dotsync --help` for all command forms or `dotsync --version` to check your version.
 
-```text
-dotsync install [options] [directory]
-dotsync status [options]
-dotsync diff [options]
-dotsync diff --source [options] [directory]
-dotsync uninstall [options]
-dotsync restore [--mode | --content] [options] path
-dotsync adopt [--force] [options] path
-dotsync forget [options] path
-dotsync override [options] path
-dotsync override --list
-dotsync override --clear path
-```
+| Task | Command |
+| --- | --- |
+| Preview or apply a checkout | `dotsync install [-n] [directory]` |
+| List local changes | `dotsync status` |
+| Show local edits | `dotsync diff` |
+| Show incoming changes | `dotsync diff --source [directory]` |
+| [Restore](#restore) a deployed copy | `dotsync restore path` |
+| [Copy a local edit back](#adopt) | `dotsync adopt [--force] path` |
+| [Stop tracking a file](#forget) | `dotsync forget path` |
+| [Approve a change once](#override) | `dotsync override path` |
+| [Remove all managed files](#uninstall) | `dotsync uninstall [-n]` |
 
-A bare `dotsync` prints help. `install` and `diff --source` accept a checkout directory and tags. Place options before positional arguments. Both commands default to the current working directory (`.`) and require `dotsync.toml` there. The stored checkout path guards against switching repositories. From another directory, pass the checkout explicitly, for example `dotsync diff --source ~/dotfiles`. There is no parent search or explicit config file argument.
+## Configuration
 
-**Each install defines the whole deployment.** Include every tag you want to keep. Omitting a tag can delete previously installed files.
+`install` and `diff --source` look for [dotsync.toml](configuration.md) in the specified checkout directory or the current directory. They never search parent directories. Only these two commands take tags.
 
 ```sh
-dotsync install --dry-run ~/dotfiles
+dotsync install -n ~/dotfiles
 dotsync install ~/dotfiles
 ```
+
+**Each install replaces the previous selection.** Include every tag you want to keep. The first install binds the home to one checkout. To switch, preview and [uninstall](#uninstall) the old deployment first. A symlink to the same checkout works.
+
+The ledger in `~/.local/state/dotsync/` stores the last installed contents in plaintext. Protect it and its backups.
 
 ## Options
 
 | Option | Effect |
 | --- | --- |
-| `--source` | Compare the last deployment with the selected sources. Only valid with `diff`. |
-| `-n, --dry-run` | Preview without prompting or writing. |
-| `-t, --tags LIST` | Select tags when the config omits `tags_file`. `-t mac -t sops` equals `--tags mac,sops`. |
-| `--home DIR` | Use an existing directory for files and ownership records. Defaults to `$HOME`. |
-| `--ignore-case=BOOL` | Override case detection for the whole home with `true` or `false`. |
-| `--strict` | Stop before writing if the plan contains any conflict (default). |
-| `-i, --interactive` | Ask about each file conflict. |
-| `-l, --lazy` | Skip conflicts without changing the files. |
-| `-f, --force` | Approve resolvable conflicts during install or uninstall, including deletions. With `adopt`, allow overwriting divergent source contents. |
-| `--mode`, `--content` | With `restore`, restore just the deployed permissions or just the deployed bytes. Choose one or omit both for a full restore. |
-| `--json` | Print the complete plan and any results as JSON. |
+| `--home DIR` | Use an existing directory for files and the ledger. Defaults to `$HOME`. |
+| `-n, --dry-run` | Preview a change without prompting or writing. |
+| `-t, --tags LIST` | Select [tags](configuration.md#choose-packages-with-tags) when the config omits `tags_file`. Repeat or separate with commas. |
+| `--ignore-case=BOOL` | Override filesystem case detection for the whole home with `true` or `false`. |
+| `--json` | Print the complete plan and results as [JSON](#json-output). |
 | `-v, --verbose` | Include unchanged paths in text output. |
 | `-q, --quiet` | Suppress normal output. Prompts and errors remain visible. |
-| `--version` | Print the version. |
 | `-h, --help` | Show help. |
 
-The four conflict modes are mutually exclusive. `--quiet` is incompatible with `--verbose` and `--json`.
+`--quiet` cannot be combined with `--verbose` or `--json`.
+
+## Conflict modes
+
+Choose one mode for `install` or `uninstall`. [Blocking conflicts](behavior.md#what-stops-a-sync) stop every mode.
+
+| Mode | When a file conflicts |
+| --- | --- |
+| `--strict` (default) | Stop the entire plan before writing. |
+| `-i, --interactive` | Review each conflict before execution. Answer `y` to approve or press Enter to skip. End of input cancels the run. |
+| `-l, --lazy` | Skip conflicting files and apply the rest. |
+| `-f, --force` | Approve every resolvable replacement and deletion, including loss of local edits. |
+
+Skipping an update keeps the previous ownership record and snapshot. Skipping a deletion releases ownership. Unmanaged files stay unmanaged. See [Resolving conflicts](resolution.md) to handle one path at a time.
 
 ## Read-only reports
 
-```sh
-dotsync status
-dotsync diff
-dotsync diff --source ~/dotfiles
-```
+| Command | Compared with the last install |
+| --- | --- |
+| `dotsync status` | Managed files and directories. Reports `MODIFIED`, `MISSING`, `TYPE` or `BLOCK`. |
+| `dotsync diff` | Installed files, with local edits shown as a unified diff. |
+| `dotsync diff --source ~/dotfiles` | Selected sources, including added or removed files, changed mappings and requested permissions. |
 
-**Local changes.** `status` compares managed paths to their recorded hashes, permissions and types. It reports `MODIFIED`, `MISSING`, `TYPE` or `BLOCK`. Unmanaged files are ignored. An absent or empty ledger produces a clean local report.
+Local reports ignore unmanaged paths and work without a checkout. Before the first install they are clean. A source report ignores installed copies and shows all selected files as additions. Use `install -n` to see how the two sides [fit together](behavior.md#choosing-a-report).
 
-**Two diffs, one baseline.** Lines beginning with `-` show the deployed snapshot. The command selects which version supplies the `+` lines.
+Reports never prompt or write. Omit conflict modes. Use `--quiet` for exit status alone or `--json` for all entries.
 
-- `dotsync diff` reads the installed files. It works without a checkout.
-- `dotsync diff --source [directory]` reads the current configuration and sources without inspecting installed copies. Use the same checkout and tags you intend to install. This report includes additions, exclusions, removals, changed source paths and desired modes after applying `readonly`. Before the first installation, selected files appear as additions.
-
-Source reports label changes `ADDED`, `REMOVED`, `MODIFIED` or `TYPE`. If a legacy record has no snapshot, a content difference gets a summary without a text hunk. Run `dotsync install --dry-run` to reconcile all three states and see conflicts, pending overrides and proposed actions. The former `install --diff` flag has been removed.
-
-To save a unified diff for review, redirect stdout. Path summaries and diagnostics remain visible on stderr.
+### Save a diff
 
 ```sh
 dotsync diff > local.patch
 dotsync diff --source > incoming.patch
 ```
 
-Both patches use `a/` and `b/` paths relative to the selected home. They describe changes from the last deployment, so they may no longer apply to a locally edited tree. Use dotsync to deploy so conflict checks run and the ledger stays current.
+Path summaries go to stderr. In the patch, `-` lines show the last installed version and `+` lines show the selected side. Paths start at the home directory. Missing files use `/dev/null`. **Diffs can contain secrets.**
 
-Mode changes, ownership updates, empty-file creation or deletion, and changes of object type have no text hunks. An empty patch can still accompany exit 2. Use `--json` for the full structured report on stdout.
-
-Missing files use `/dev/null` in diff headers. Binary files, invalid UTF-8, escape bytes and files larger than 2 MiB get summaries. Diff output can contain sensitive contents.
-
-Reports never write or prompt. Omit conflict modes. Use `--quiet` for exit code only, `--verbose` to include unchanged paths or `--json` for all entries. Reports return 0 when clean, 2 for differences or blocked actions and 1 for errors.
+An empty patch can still mean differences. Changes to modes, ownership, types and empty files have no text hunks. Binary data, invalid UTF-8, escape bytes, files over 2 MiB and missing legacy snapshots get summaries only.
 
 ## Uninstall
 
 ```sh
-dotsync uninstall --dry-run
+dotsync uninstall -n
 dotsync uninstall
 ```
 
-This targets **every path in the selected home’s ownership ledger**, across all tags. Use the same `--home DIR` for both commands to target another installation. Passing a directory or `--tags` is an error. The source checkout can be gone.
+Uninstall covers **all managed paths across all tags**. Use `--home DIR` to select another home. The command rejects checkout paths and tags and works even if the checkout is gone.
 
-Dotsync deletes unchanged managed files and removes directories it created only when empty. It preserves unrelated files. By default any edited file stops the entire uninstall before deletion. Declining or using `--lazy` leaves edited files in place and releases ownership. **`--force` approves deletion of local edits.** The same [conflict rules](#conflict-modes), output flags and exit codes apply as for sync.
+Dotsync removes unchanged managed files and empty directories it created. Local edits stop removal by default. `--lazy` keeps edited files and releases them. **`--force` approves deletion of local edits.**
 
-The dotsync executable and ledger infrastructure remain in place. Uninstall clears the source binding once no owned paths remain. Skipped edits stay on disk and lose ownership. A failed uninstall that leaves owned paths retains the binding.
-
-## Configuration
-
-Use a TOML document with a required `mappings` array. Unknown fields are rejected. JSON remains available as an output format.
-
-```toml
-tags_file = "dotsync.tags" # optional
-
-mappings = [
-  { src = "shared/*" },
-  { src = "mac/aws", tags = ["mac"], readonly = true },
-  { src = "optional/sops", dest = ".config/sops", tags = ["sops"] },
-]
-```
-
-### Local tags
-
-If declared, `tags_file` must be readable. Relative paths start at the configuration directory. Absolute paths work too. Omitting the setting disables file loading even when a file named `dotsync.tags` is present. Keep machine-specific files out of Git.
-
-```text
-mac
-sops
-```
-
-Separate tags with whitespace. Writing `mac sops` on one line selects the same tags as the example above. Spaces, tabs and newlines can be mixed. Duplicate tags are ignored. Empty and whitespace-only files select no extra tags. Unknown tags are errors.
-
-There is no quoting or comment syntax. Remove any `#` comments from older files before upgrading. Commas separate tags only on the command line.
-
-**Use either `tags_file` or `--tags`.** Declaring `tags_file` makes any `--tags` or `-t` argument an error, even with an empty file. Without `tags_file`, repeated CLI tag lists combine. The ledger records the effective selection for diagnostics. Each install computes it afresh. Removing a tag can delete managed files.
-
-### Directory wildcards
-
-In v0.7.0 and later, use `src = "shared/*"` to deploy each immediate package directory into the same destination. For example, `shared/git/.gitconfig` and `shared/zsh/.zshrc` become `~/.gitconfig` and `~/.zshrc`. Dotsync applies `tags`, `dest`, `include` and `readonly` to each package. Exclusions start inside each package. The ledger records each concrete source path.
-
-Only a final path component equal to `*` expands. Dotsync reads real directories in name order, skipping hidden package roots, symlinks and loose files. Dotfiles inside packages are included. An active wildcard without matches or with duplicate destination files fails before deployment. Inactive mappings skip discovery. A package that needs different options belongs outside the wildcard.
-
-Adding or removing a directory changes the deployment on the next install. Preview with `dotsync install -n` and review source changes with `dotsync diff --source`.
-
-### File selection
-
-In v0.8.0 and later, set `include` on a mapping to copy regular files matching any listed pattern. For example, this configuration selects two filename patterns from the vault and leaves the other mapping unfiltered.
-
-```toml
-exclude = ["drafts", "*.tmp"]
-
-mappings = [
-  { src = "sops-vault", dest = ".local/share/sops-vault", include = ["*.sops.env", "*.sops.json"], readonly = true },
-  { src = "shared/*" },
-]
-```
-
-A pattern like `*.sops.env` matches filenames at any depth. A pattern like `keys/*.json` matches paths relative to the source root, or to each package root for `shared/*`. Dotsync searches inside directories even if their names do not match. Global `exclude` patterns always take precedence and can skip entire directories. Filename matching does not verify encryption.
-
-Omit `include` to allow all regular files that pass exclusions. An explicit empty list is invalid. A valid list can match zero files. In that case dotsync still creates the mapped destination and treats previous copies as obsolete. Check `dotsync diff --source` and `dotsync install -n` before narrowing a mapping. Locally modified copies trigger conflicts.
-
-### Exclusions
-
-Set `exclude` at the top level to filter all mappings before planning.
-
-```toml
-exclude = [".DS_Store", "*.zwc", ".zsh_history", "cache", "docs/*.tmp"]
-```
-
-Patterns without a slash match file and directory names at any depth. Patterns with a slash match paths relative to each `src`. A matching directory skips its entire subtree. The source root itself is always included.
-
-Both `include` and `exclude` use case-sensitive Go filepath globs. `*` and `?` stay within a single path component, and `[abc]` matches one listed character. There is no recursive `**` operator. Empty, absolute or malformed patterns stop the install.
-
-**Excluding a previously managed file makes its destination obsolete** unless another mapping supplies it. Preview with `dotsync install -n`. Unchanged copies are deleted and local edits trigger a conflict.
-
-### Mapping fields
-
-| Field | Meaning | Default |
-| --- | --- | --- |
-| `src` | Source directory or [directory wildcard](#directory-wildcards), relative to the config file or absolute | Required |
-| `dest` | Destination inside the selected home, relative to it or absolute | `"."` |
-| `tags` | Include this mapping if any listed tag is selected | `[]` (always included) |
-| `include` | [File patterns](#file-selection) for this mapping | All files passing global exclusions |
-| `readonly` | Remove all write bits from deployed files | `false` (preserve source permissions) |
-
-dotsync copies regular files recursively and skips source symlinks. It creates the mapped destination even for an empty source. Install rejects destinations inside the checkout or an active source directory, even with `--force`. Uninstall protects the checkout path recorded in the ledger.
-
-Unknown tags, missing active sources, duplicate file destinations and an empty selection stop the run. Mapping order gives no priority.
-
-[See a complete checkout and matching commands](https://github.com/furechan/dotsync#example-dotfiles-checkout).
-
-## Upgrading from v0.3.0
-
-1. Convert the JSON array to the TOML format [above](#configuration). Keep the same mappings and tags. Use `mappings = [ ... ]` and `=` between field names and values. Only `dotsync.toml` is loaded.
-2. From the original checkout, run `dotsync install --dry-run` with your usual tags. Confirm the plan before running `dotsync install` with the same tags. Previews leave the database untouched.
-3. The first install binds the home to that checkout and records snapshots for verified files, including unchanged ones. Older ledgers have no checkout root, so dotsync cannot verify the first choice. Avoid older binaries after migration.
-
-One home can use one checkout at a time. A symlink to the same directory works. To switch after moving or replacing the checkout, preview with `dotsync uninstall -n`, then run `dotsync uninstall` and install from the new location. Even `--force` cannot bypass this check.
-
-**The ledger contains plaintext file contents** under `~/.local/state/dotsync/`. Treat the ledger and backups as sensitive. Only the last deployed version is retained for each managed file.
+The executable, checkout and ledger infrastructure remain. Once no owned paths remain, uninstall clears the checkout binding.
 
 ## File commands
 
-Each command acts on one file. Relative paths resolve from the current working directory. The resulting path must be inside the selected home. `--home` selects the management boundary and ledger without changing the working directory. File commands work without loading configuration or tags.
-
-```sh
-cd ~/.config/git
-dotsync restore -n config
-dotsync restore -n ./config
-dotsync restore -n ~/.config/git/config
-```
-
-All three previews target the same file. To target a different home from any directory, use an absolute path such as `dotsync restore --home /tmp/demo /tmp/demo/.zshrc`. The TOML `dest` field still resolves relative to the selected home.
-
-Use `-n` for a read-only preview, `--json` for an array of actions or `--quiet` to suppress normal output. These commands do not prompt. They reject `--verbose` and conflict modes except for `adopt --force`.
+Use a path inside the selected home. Relative paths start at the current working directory, even with `--home`. File commands ignore configuration and tags. They accept `-n`, `--json` and `--quiet`. They never prompt and reject `--verbose` and conflict modes except for `adopt --force`.
 
 ### Restore
 
@@ -214,20 +108,9 @@ Use `restore --mode` to restore only the recorded permission bits while keeping 
 
 ### Adopt
 
-```sh
-dotsync diff
-dotsync adopt -n ~/.zshrc
-dotsync adopt ~/.zshrc
-git diff
-dotsync install -n
-dotsync install
-```
-
-**Adopt writes local contents to the source path recorded at the last deployment.** It preserves the current source permission bits. Preview the path first, especially after moving a mapping. The command reads no configuration or tags. It leaves the destination and ledger unchanged. Other destinations sharing this source may receive the change during a later install.
+`dotsync adopt ~/.zshrc` copies local contents to the **source recorded at the last install**. Preview with `dotsync adopt -n ~/.zshrc` to verify the path. Other destinations may share this source. Adopt preserves source permissions and leaves the installed file and ledger unchanged.
 
 Both files must already exist and be regular files. Links at either file or in the parent path are refused. The current source contents must match the ledger digest. `adopt --force` bypasses only that digest comparison. It cannot create a missing source.
-
-On the next install, `FAST-FORWARD` updates the ledger if the current mapping requests exactly the installed bytes and mode. For example, if a read-only deployment was made writable for editing, adoption preserves that local mode. Review the remaining conflict. Use `restore --mode` if the previously deployed permissions are still correct.
 
 ### Forget
 
@@ -236,30 +119,26 @@ On the next install, `FAST-FORWARD` updates the ledger if the current mapping re
 ### Override
 
 ```sh
-dotsync install -n ~/dotfiles
 dotsync override ~/.zshrc
 dotsync override --list
 dotsync install -n ~/dotfiles
-dotsync install ~/dotfiles
 ```
 
-`override` compares one existing destination with the ledger. It accepts a locally changed file, a symlink at the destination or an unmanaged file, including before the first install. It refuses missing paths, unchanged managed files, directories, special files and symlinked parents. It records a one-shot approval without deploying anything.
+An override approves one observed destination for the next install. It accepts a modified file, an unmanaged file or a symlink at the file path. Missing paths, unchanged managed files, directories, special files and linked parents are refused.
 
-The approval matches the destination path, its ledger record and its current state. A new local edit, mode change or symlink target change invalidates the match. **The next install decides whether to replace or delete the path.** Source, configuration and tag changes do not invalidate an override. Check the actual action with `install -n` before applying. Blocking conflicts cannot be overridden. An install preview labels matches `OVERRIDE` and keeps the original conflict reason. A matching override alone does not cause `install -n` to exit 2.
+**Preview the action after approval.** Local edits, mode changes, symlink target changes or a changed ledger record invalidate the match. Source and tag changes can turn a replacement into a deletion without invalidating approval. A matching `OVERRIDE` still shows the conflict reason and does not itself cause exit 2.
 
-`dotsync override --list` shows stored approvals without consulting the checkout. Use `dotsync install -n` to check which still match. Revoke one with `dotsync override --clear ~/.zshrc`. A full restore or forget also clears the override. Partial restores leave stored overrides untouched.
+`--list` shows stored approvals, including stale ones. Revoke an approval with `dotsync override --clear ~/.zshrc`. A full restore or forget clears it too. Partial restores leave it in place.
 
 Previews and aborted plans preserve approvals. Each successfully committed file consumes its override even if a later operation fails. A completed install clears leftover stale approvals. Uninstall never applies overrides and clears them on completion.
 
-## Conflict modes
+## Exit status
 
-Both install and uninstall default to `--strict`. They never prompt in this mode. A conflict stops the entire plan before any writes, including unrelated changes. Text diagnostics list the paths, reasons and proposed actions on stderr. Use `--interactive` to review individual conflicts.
-
-All modes stop on blocking conflicts. An execution error can occur after some changes have been applied. There is no automatic rollback.
-
-Interactive mode collects answers before writing. Answer `y` to approve or press Enter to skip. End of input cancels the run.
-
-Skipping an update preserves the previous ownership record and snapshot. Skipping an unmanaged file leaves it unmanaged. Skipping deletion releases ownership. With `--force`, dotsync can replace a differing one or delete an obsolete one. [Some conflicts block every mode](behavior.md#what-stops-a-sync).
+| Code | Meaning |
+| --- | --- |
+| `0` | Clean report, conflict-free preview or completed operation without skips |
+| `1` | Blocking conflict, error or canceled prompt |
+| `2` | Report differences, preview conflicts, strict refusal of resolvable conflicts or skipped files |
 
 ## JSON output
 
@@ -304,14 +183,24 @@ Both change flags refer to the state **before execution** and are `null` when un
 | `access` | Required directory access is unavailable. |
 | `nonempty_directory` | Replacing a directory would leave children behind. |
 
-## Exit status
-
-| Code | Meaning |
-| --- | --- |
-| `0` | Clean report, conflict-free preview or completed operation without skips |
-| `1` | Blocking conflict, error or canceled prompt |
-| `2` | Report differences, preview conflicts, strict refusal of resolvable conflicts or skipped files |
-
 ## Recovery
 
 Destinations must share a filesystem with `<home>/.local/state/dotsync/tmp/`. After an error, repeat the same command with `--dry-run`. Keep the same home and, for syncs, the same tags. Completed operations remain in effect. There is no automatic rollback. See [interruption and recovery](design.md#interruption-and-recovery) for ledger and staging details.
+
+## Upgrading
+
+Check `dotsync --version` before upgrading. If your tag file contains `#` comments, remove them. Use whitespace between tags. Replace `install --diff` in scripts with `diff --source` for incoming changes or `install -n` for the deployment plan.
+
+The default conflict mode is strict. Use `-i` for prompts. An existing file matching the requested contents and permissions now becomes managed automatically.
+
+### Upgrading from v0.3.0
+
+1. Convert the JSON array to the TOML [format](configuration.md). Keep the same mappings and tags. Use `mappings = [ ... ]` and `=` between field names and values. Only `dotsync.toml` is loaded.
+2. From the original checkout, run `dotsync install --dry-run` with your usual tags. Confirm the plan before running `dotsync install` with the same tags. Previews leave the database untouched.
+3. The first install binds the home to that checkout and records snapshots for verified files, including unchanged ones. Older ledgers have no checkout root, so dotsync cannot verify the first choice. Avoid older binaries after migration.
+
+### Older ledgers
+
+A writer upgrades schema 1 or 2 to 3 transactionally. Older binaries cannot open the upgraded database. The next install fills missing snapshots for verified unchanged files.
+
+Version 0.1.0 used `state.db`. Version 0.2.0 reads that file in place during previews and renames it to `ledger.db` on write. It stops if both exist. Version 0.1.0 cannot see the renamed ledger.
