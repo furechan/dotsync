@@ -6,7 +6,7 @@ For an existing installation, start with `dotsync status` and `dotsync diff`. Pr
 
 ## Using dotsync
 
-- [Quickstart](https://raw.githubusercontent.com/furechan/dotsync/main/docs/index.md) walks through a sync in a temporary home.
+- [Quickstart](https://raw.githubusercontent.com/furechan/dotsync/main/docs/index.md) shows a Git and Zsh checkout, its mappings and everyday commands.
 - [Configuration](https://raw.githubusercontent.com/furechan/dotsync/main/docs/configuration.md) covers mappings, machine-specific tags and filters.
 - [Example checkout](https://raw.githubusercontent.com/furechan/dotsync/main/README.md) covers installation and a sample dotsync.toml.
 - [CLI reference](https://raw.githubusercontent.com/furechan/dotsync/main/docs/cli.md) documents commands, tags, JSON fields and exit codes.

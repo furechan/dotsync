@@ -14,7 +14,7 @@ The [installer](docs/install.sh) downloads the latest [GitHub release](https://g
 
 Supports macOS arm64 and Linux arm64 or amd64. Requires `curl` and either `sha256sum` or `shasum`.
 
-[Try a sync in a temporary home](https://furechan.github.io/dotsync/#try-a-sync) · [Pin a version](docs/index.md#pin-a-release) · [Upgrade notes](docs/cli.md#upgrading)
+[Quickstart](https://furechan.github.io/dotsync/#example-checkout) · [Pin a version](docs/index.md#pin-a-release) · [Upgrade notes](docs/cli.md#upgrading)
 
 ## Example dotfiles checkout
 

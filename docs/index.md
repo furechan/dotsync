@@ -6,7 +6,7 @@ title: dotsync · Dotfiles for macOS and Linux
 <div class="hero">
 <p class="eyebrow">Command-line tool for macOS &amp; Linux</p>
 <h1>Sync your dotfiles.</h1>
-<p class="lead">Install independent copies from your checkout. Preview changes before you sync. Local edits stay in your home until you choose to copy them back.</p>
+<p class="lead">Keep your dotfiles in Git and install independent copies in your home directory. Edit them locally without changing the checkout. By default, dotsync stops before overwriting a local edit.</p>
 </div>
 
 <div class="terminal">
@@ -17,61 +17,60 @@ title: dotsync · Dotfiles for macOS and Linux
 
 The installer checks the download and puts `dotsync` in `~/.local/bin`. Add that directory to your `PATH`. Supported platforms are macOS arm64 and Linux arm64 or amd64.
 
-## Try a sync
+## Example checkout
 
-This example uses a temporary checkout and an empty home. It leaves your own dotfiles alone. Run the commands in the same shell.
+Suppose you keep your Git and Zsh settings in `~/dotfiles`.
 
-```sh
-demo=$(mktemp -d)
-mkdir -p "$demo/repo/git" "$demo/home"
-printf '%s\n' '[core]' > "$demo/repo/git/.gitconfig"
-printf '%s\n' 'mappings = [{ src = "git" }]' > "$demo/repo/dotsync.toml"
+```text
+~/dotfiles/
+├── dotsync.toml
+├── git/
+│   ├── config
+│   └── ignore
+└── zsh/
+    └── .zshrc
 ```
 
-Preview the install. Look for `COPY` beside `.gitconfig`. No files have been installed yet.
+In `dotsync.toml`, map each directory to the place its contents belong.
 
-```sh
-dotsync install -n --home "$demo/home" "$demo/repo"
+```toml
+[[mappings]]
+src = "git"
+dest = ".config/git"
+
+[[mappings]]
+src = "zsh"
 ```
 
-Apply the change, then repeat the preview with verbose output. This time you should see `KEEP`.
+Git gets `~/.config/git/config` and `~/.config/git/ignore`. The default destination is your home directory, so `zsh/.zshrc` becomes `~/.zshrc`.
+
+Preview the changes from the checkout.
 
 ```sh
-dotsync install --home "$demo/home" "$demo/repo"
-dotsync install -n -v --home "$demo/home" "$demo/repo"
+cd ~/dotfiles
+dotsync install -n
 ```
 
-## See a local edit
-
-Change just the installed copy and compare it with the last install.
+Review any `DELETE` entries. Each install covers the full selection, so removing a mapping can delete files you installed earlier. When the plan looks right, apply it.
 
 ```sh
-printf '%s\n' '    editor = vim' >> "$demo/home/.gitconfig"
-dotsync diff --home "$demo/home"
-dotsync install -n --home "$demo/home" "$demo/repo"
+dotsync install
 ```
 
-The diff shows the new line. The preview reports a conflict because installing the checkout version would erase your edit. Both commands return exit code `2` in this example.
+## Everyday use
 
-## Keep the edit
+From the checkout, compare your home and your sources with the last install.
 
-Use `adopt` to copy the edit back into the temporary checkout. Preview the path first, then check the next install.
+| Command | What it shows |
+| --- | --- |
+| `dotsync status` | Which managed files changed or went missing |
+| `dotsync diff` | Edits you made in your home directory |
+| `dotsync diff --source` | Incoming changes from the checkout |
+| `dotsync install -n` | What the next install would do, including conflicts |
 
-```sh
-dotsync adopt -n --home "$demo/home" "$demo/home/.gitconfig"
-dotsync adopt --home "$demo/home" "$demo/home/.gitconfig"
-dotsync install -n --home "$demo/home" "$demo/repo"
-```
+Dotsync keeps the last installed contents in plaintext under `~/.local/state/dotsync/`. Protect its backups as you would the files themselves.
 
-Look for `FAST-FORWARD`. Both files now match, so the next install can record the change without rewriting the copy. [Resolving conflicts](resolution.md) covers other choices, including discarding an edit.
-
-## Use your own checkout
-
-Start with the [example checkout](https://github.com/furechan/dotsync#example-dotfiles-checkout) or [write your own mappings](configuration.md). Run `dotsync install -n` from that directory to preview changes to your real home.
-
-**Check every deletion.** Each install covers your entire selection. Removing a tag or narrowing a mapping can remove previously installed files. The ledger stores plaintext copies of managed files.
-
-[CLI reference](cli.md) · [Upgrade notes](cli.md#upgrading)
+[Configuration](configuration.md) · [CLI reference](cli.md) · [Resolving conflicts](resolution.md) · [Multi-machine example](https://github.com/furechan/dotsync#example-dotfiles-checkout)
 
 ## Pin a release
 
